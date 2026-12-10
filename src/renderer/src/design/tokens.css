@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  MedLearn Designsystem – Tokens
+  Tiefschwarz (OLED), ruhige Flächen, eine klinische Akzentfarbe (Cyan-Teal),
+  Rot ausschließlich für anatomische Hervorhebung bzw. Fehler.
+*/
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  --color-ink: #000000;          /* App-Hintergrund */
+  --color-ground: #070708;       /* Sidebar */
+  --color-surface: #0d0d0f;      /* Flächen */
+  --color-raised: #141417;       /* angehobene Flächen, Hover */
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-fg: #ededee;
+  --color-muted: #8b8b92;
+  --color-faint: #55555c;
+
+  --color-accent: #5eead4;       /* klinisches Teal */
+  --color-accent-dim: rgb(94 234 212 / 0.12);
+  --color-anat: #ff4d4d;         /* anatomische Hervorhebung (Referenzbild) */
+  --color-ok: #3dd68c;
+  --color-warn: #f5a524;
+  --color-err: #ff5c5c;
+  --color-info: #7aa7ff;
+
+  --radius-card: 18px;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Light Mode: gleiche Tokens, helle Werte */
+html:not(.dark) {
+  --color-ink: #f6f6f4;
+  --color-ground: #efefec;
+  --color-surface: #ffffff;
+  --color-raised: #f2f2ef;
+  --color-line: rgb(0 0 0 / 0.07);
+  --color-line-strong: rgb(0 0 0 / 0.14);
+  --color-fg: #111113;
+  --color-muted: #5f5f66;
+  --color-faint: #a0a0a6;
+  --color-accent: #0f9d8a;
+  --color-accent-dim: rgb(15 157 138 / 0.1);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-ink);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+input, textarea, [contenteditable] { user-select: text; }
+::selection { background: var(--color-accent-dim); }
+
+/* dezente Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--color-line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Fensterziehfläche (Titelleiste ist ausgeblendet) */
+.drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+
+.glass {
+  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid var(--color-line);
+}
+.hairline { border: 1px solid var(--color-line); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

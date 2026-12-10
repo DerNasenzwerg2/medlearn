@@ -1,0 +1,28 @@
+appId: de.medlearn.academy
+productName: MedLearn
+copyright: MedLearn – Lernsoftware, kein Medizinprodukt
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: LICENSES.md
+    to: LICENSES.md
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: MedLearn
+  artifactName: MedLearn-Setup-${version}.exe
+portable:
+  artifactName: MedLearn-Portable-${version}.exe
