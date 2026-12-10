@@ -118,6 +118,8 @@ function registerIpc(): void {
   })
 }
 
+app.commandLine.appendSwitch('lang', 'de-DE')
+
 app.whenReady().then(() => {
   store = new Store(join(app.getPath('userData'), 'medlearn.db'))
   const theme = store.getSettings().theme

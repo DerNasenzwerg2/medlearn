@@ -30,5 +30,6 @@ for (const [i, r] of routes.entries()) {
   await win.screenshot({ path: join(out, `${String(i + 1).padStart(2, '0')}-${route}.png`) })
 }
 console.log(errors.length ? 'FEHLER:\n' + errors.join('\n') : 'keine Konsolenfehler')
+if (errors.length) process.exitCode = 1
 await app.close()
 rmSync(userData, { recursive: true, force: true })
