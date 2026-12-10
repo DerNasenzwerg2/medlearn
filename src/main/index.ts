@@ -97,22 +97,21 @@ function registerIpc(): void {
   })
   handle('data:exportDeck', async (deckId: unknown) => {
     const id = str(deckId)
-    const deck = store.listDecks().find((d) => d.id === id)
-    if (!deck) return { ok: false }
-    const r = await dialog.showSaveDialog(win!, { title: 'Kartensatz exportieren', defaultPath: `${deck.name}.medlearn-deck.json`, filters: jsonFilter })
+    const file = store.exportDeck(id)
+    if (!file) return { ok: false }
+    const r = await dialog.showSaveDialog(win!, { title: 'Kartensatz exportieren', defaultPath: `${file.deck.name.replace(/[\\/:*?"<>|]/g, '-')}.medlearn-deck.json`, filters: jsonFilter })
     if (r.canceled || !r.filePath) return { ok: false }
-    await writeFile(r.filePath, JSON.stringify({ format: 'medlearn-deck', version: 1, deck, cards: store.listCards(id) }), 'utf8')
+    await writeFile(r.filePath, JSON.stringify(file), 'utf8')
     return { ok: true, path: r.filePath }
   })
   handle('data:importDeck', async () => {
     const r = await dialog.showOpenDialog(win!, { title: 'Kartensatz importieren', properties: ['openFile'], filters: jsonFilter })
     if (r.canceled || !r.filePaths[0]) return { ok: false, message: 'Abgebrochen' }
     try {
-      const f = JSON.parse(await readFile(r.filePaths[0], 'utf8'))
-      if (f?.format !== 'medlearn-deck' || !f.deck?.id || !Array.isArray(f.cards)) throw new Error('Keine gültige Kartensatz-Datei.')
-      store.upsertDeck({ ...f.deck, builtin: false })
-      store.upsertCards(f.cards.map((c: Card) => ({ ...c, deckId: f.deck.id })))
-      return { ok: true, message: `${f.cards.length} Karten importiert.` }
+      let f: unknown
+      try { f = JSON.parse(await readFile(r.filePaths[0], 'utf8')) } catch { throw new Error('Die Datei ist kein gültiges JSON.') }
+      const res = store.importDeck(f)
+      return { ok: true, message: `„${res.deck.name}“: ${res.count} Karten importiert.` }
     } catch (err) {
       return { ok: false, message: (err as Error).message }
     }

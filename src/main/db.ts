@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { ActivityEvent, Card, Deck, ReviewLogEntry, StatsSummary, ItemStat, ExportFile } from '../shared/api'
+import type { ActivityEvent, Card, Deck, DeckFile, ReviewLogEntry, StatsSummary, ItemStat, ExportFile } from '../shared/api'
 
 /**
  * Lokale SQLite-Datenbank (node:sqlite, in Electron eingebaut – keine nativen Zusatzmodule).
@@ -79,7 +79,7 @@ export class Store {
     const items = this.db.prepare(`
       SELECT module, item_id AS itemId, MAX(topic) AS topic, COUNT(*) AS answers, SUM(correct) AS correct, MAX(ts) AS lastTs,
         (SELECT a2.correct FROM activity a2 WHERE a2.module = a.module AND a2.item_id = a.item_id AND a2.correct IS NOT NULL ORDER BY a2.ts DESC LIMIT 1) AS lastCorrect
-      FROM activity a WHERE item_id IS NOT NULL AND correct IS NOT NULL GROUP BY module, item_id`).all() as unknown as (ItemStat & { lastCorrect: number })[]
+      FROM activity a WHERE item_id IS NOT NULL AND correct IS NOT NULL GROUP BY module, item_id`).all() as unknown as (Omit<ItemStat, 'lastCorrect'> & { lastCorrect: number })[]
     const norm = items.map((i) => ({ ...i, lastCorrect: !!i.lastCorrect }))
     const weakItems = norm
       .filter((i) => i.answers - i.correct > 0 && (i.correct / i.answers < 0.7 || !i.lastCorrect))
@@ -164,6 +164,43 @@ export class Store {
         }
       }
     })
+  }
+
+  /** Einzelnen Kartensatz exportieren (inkl. Lernstand der Karten). */
+  exportDeck(id: string): DeckFile | null {
+    const deck = this.listDecks().find((d) => d.id === id)
+    return deck ? { format: 'medlearn-deck', version: 1, deck, cards: this.listCards(id) } : null
+  }
+
+  /** Kartensatz importieren (transaktional; ungültige Dateien werfen und ändern nichts). */
+  importDeck(file: unknown): { deck: Deck; count: number } {
+    const f = file as Partial<DeckFile> | null
+    const d = f?.deck as Partial<Deck> | undefined
+    if (f?.format !== 'medlearn-deck' || !d || typeof d.id !== 'string' || !d.id || typeof d.name !== 'string' || !Array.isArray(f.cards)) {
+      throw new Error('Keine gültige Kartensatz-Datei.')
+    }
+    const now = Date.now()
+    const deck: Deck = {
+      id: d.id, name: d.name, description: typeof d.description === 'string' ? d.description : '', builtin: false,
+      color: typeof d.color === 'string' ? d.color : '#5eead4', createdAt: typeof d.createdAt === 'number' ? d.createdAt : now
+    }
+    const cards: Card[] = f.cards.map((raw) => {
+      const c = raw as Partial<Card>
+      if (!c || typeof c.id !== 'string' || typeof c.front !== 'string' || typeof c.back !== 'string') throw new Error('Keine gültige Kartensatz-Datei: fehlerhafte Karte.')
+      return {
+        id: c.id, deckId: deck.id, kind: c.kind === 'cloze' || c.kind === 'anatomy' ? c.kind : 'basic', front: c.front, back: c.back,
+        image: typeof c.image === 'string' ? c.image : null, structureId: typeof c.structureId === 'string' ? c.structureId : null,
+        tags: Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === 'string') : [],
+        favorite: !!c.favorite, difficult: !!c.difficult, fsrs: typeof c.fsrs === 'string' ? c.fsrs : null,
+        due: typeof c.due === 'number' ? c.due : now, createdAt: typeof c.createdAt === 'number' ? c.createdAt : now,
+        updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : now, source: typeof c.source === 'string' ? c.source : null
+      }
+    })
+    this.tx(() => {
+      this.upsertDeck(deck)
+      cards.forEach((c) => this.upsertCard(c))
+    })
+    return { deck, count: cards.length }
   }
 
   private columns(table: string): string[] {

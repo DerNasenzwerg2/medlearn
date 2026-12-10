@@ -58,6 +58,9 @@ export interface Card {
 
 export interface ReviewLogEntry { cardId: string; ts: number; rating: number; elapsedMs: number; log: string }
 
+/** Exportdatei eines einzelnen Kartensatzes (api.data.exportDeck/importDeck). */
+export interface DeckFile { format: 'medlearn-deck'; version: 1; deck: Deck; cards: Card[] }
+
 export interface ExportFile { format: 'medlearn-export'; version: 1; exportedAt: string; tables: Record<string, unknown[]> }
 
 export interface AppInfo { version: string; platform: string; userData: string; electron: string }
