@@ -10,8 +10,12 @@
 // Anschließend KHR_mesh_quantization (von three.js nativ unterstützt, kein Decoder,
 // kein WASM – passt zur strikten CSP). Kein Draco, keine meshopt-Kompression.
 //
-// Nutzung: node scripts/build-models.mjs [STL-Ordner]
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs'
+// Sets mit source: 'obj' (z. B. Pulstaststellen) stammen aus BodyParts3D/Anatomography 4.3 (OBJ). Ihre Meshes
+// werden genauso verarbeitet; mehrere FJ-Dateien eines Knotens werden einzeln vereinfacht und zusammengeführt.
+// Für Pulstaststellen wird zusätzlich ein Tastpunkt berechnet (siehe tastPoint, Regeln in sets.mjs).
+//
+// Nutzung: node scripts/build-models.mjs [STL-Ordner]   (OBJ-Ordner über BP3D_OBJ_DIR, Abruf: scripts/models/fetch-obj.mjs)
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Document, NodeIO } from '@gltf-transform/core'
@@ -25,6 +29,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
 const STL_DIR = resolve(process.argv[2] ?? '/home/user/kevin-mattheus-moerman/bodyparts3d/assets/BodyParts3D_data/stl')
 const NAMES_DIR = resolve(STL_DIR, '..')
+const OBJ_DIR = resolve(process.env.BP3D_OBJ_DIR ?? '/home/user/bodyparts3d-4.3/obj')
+const objFiles = existsSync(OBJ_DIR) ? readdirSync(OBJ_DIR).filter((f) => f.endsWith('.obj')) : []
+const objPath = (fj) => { const f = objFiles.find((x) => x.startsWith(`${fj}_`)); return f ? join(OBJ_DIR, f) : null }
 const OUT = join(root, 'src/renderer/public/models')
 mkdirSync(OUT, { recursive: true })
 
@@ -36,6 +43,13 @@ for (const f of ['parts_list_e.txt', 'composite_parts.txt']) {
   for (const line of readFileSync(p, 'utf8').split(/\r?\n/)) {
     const [id, en] = line.split('\t')
     if (id && en && /^FMA\d+$/.test(id) && !names.has(id)) names.set(id, en.trim())
+  }
+}
+// Ergänzung aus FMA.csv (FMAID,Preferred_Label,…) für Strukturen, die nur im OBJ-Satz vorkommen
+if (existsSync(join(NAMES_DIR, 'FMA.csv'))) {
+  for (const line of readFileSync(join(NAMES_DIR, 'FMA.csv'), 'utf8').split(/\r?\n/)) {
+    const m = /^(\d+),("?)(.*?)\2,\d*$/.exec(line)
+    if (m && !names.has(`FMA${m[1]}`)) names.set(`FMA${m[1]}`, m[3].toLowerCase())
   }
 }
 
@@ -56,6 +70,34 @@ function readStl(path) {
     }
   }
   return out
+}
+
+/** Wavefront-OBJ (BodyParts3D 4.3: nur v/vn/f, Dreiecke, Einheit mm) → Float32Array wie readStl. */
+function readObjRaw(path) {
+  const v = []
+  const tri = []
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    if (line.startsWith('v ')) { const [, x, y, z] = line.trim().split(/\s+/); v.push(+x, +y, +z) }
+    else if (line.startsWith('f ')) {
+      const idx = line.trim().split(/\s+/).slice(1).map((t) => parseInt(t, 10) - 1)
+      for (let k = 1; k + 1 < idx.length; k++) tri.push(idx[0], idx[k], idx[k + 1])
+    }
+  }
+  return { v, tri }
+}
+function readObj(path) {
+  const { v, tri } = readObjRaw(path)
+  const out = new Float32Array(tri.length * 3)
+  for (let i = 0; i < tri.length; i++) {
+    const o = tri[i] * 3
+    out[i * 3] = v[o] / 1000; out[i * 3 + 1] = v[o + 2] / 1000; out[i * 3 + 2] = -v[o + 1] / 1000
+  }
+  return out
+}
+/** Vertices eines OBJ in Quellkoordinaten (mm), für Tastpunkt-Regeln */
+function objVertsMm(fj) {
+  const { v } = readObjRaw(objPath(fj))
+  return v
 }
 
 /** Verschweißt identische Positionen → indizierte Geometrie. */
@@ -142,6 +184,84 @@ function centroidAndBox(p, ix) {
 }
 
 const cache = new Map()
+/** Ein Mesh aufbereiten: verschweißen, Windung prüfen, vereinfachen. */
+function prepare(tri, maxTris, error) {
+  let { positions, indices } = weld(tri)
+  const rawTris = indices.length / 3
+  if (signedVolume(positions, indices) < 0) {
+    for (let t = 0; t < indices.length; t += 3) { const s = indices[t + 1]; indices[t + 1] = indices[t + 2]; indices[t + 2] = s }
+  }
+  if (rawTris > maxTris) {
+    const [simplified] = MeshoptSimplifier.simplify(indices, positions, 3, maxTris * 3, error, [])
+    indices = simplified
+  }
+  ;({ positions, indices } = compact(positions, indices))
+  return { positions, indices, rawTris }
+}
+
+/** OBJ-Teil: jede FJ-Datei einzeln aufbereiten (maxTris je Datei) und zu einem Mesh zusammenführen. */
+function processObjPart(id, files, maxTris, error) {
+  const key = `obj:${id}:${maxTris}:${error}`
+  if (cache.has(key)) return cache.get(key)
+  const pos = [], idx = []
+  let rawTris = 0
+  for (const fj of files) {
+    const r = prepare(readObj(objPath(fj)), maxTris, error)
+    const base = pos.length / 3
+    for (const x of r.positions) pos.push(x)
+    for (const i of r.indices) idx.push(i + base)
+    rawTris += r.rawTris
+  }
+  const positions = new Float32Array(pos), indices = new Uint32Array(idx)
+  const normals = smoothNormals(positions, indices)
+  const res = { positions, indices, normals, rawTris, tris: indices.length / 3, ...centroidAndBox(positions, indices) }
+  cache.set(key, res)
+  return res
+}
+
+/** mm (BodyParts3D: X links, Y posterior, Z kranial) → Modellkoordinaten (m, Y-up, anterior +Z) */
+const toModel = (x, y, z) => [x / 1000, z / 1000, -y / 1000]
+const HEART_MM = [10, -120, 1250] // ungefähr Aortenwurzel – bestimmt das herznahe Gefäßende
+
+/**
+ * Tastpunkt einer Pulstaststelle aus dem Original-Mesh (mm, unvereinfacht):
+ * level → Gefäßquerschnitt in der Höhe (Z) Referenzknochen-Ende + offset;
+ * t     → Querschnitt bei Anteil t der Länge entlang der Hauptachse (PCA), ab herznahem Ende.
+ * Ergebnis = Mittelpunkt der Gefäß-Vertices im Querschnitt (±2,5 mm), also die Gefäßmitte.
+ */
+function tastPoint(files, rule) {
+  const v = files.flatMap((fj) => objVertsMm(fj))
+  const n = v.length / 3
+  const pts = Array.from({ length: n }, (_, i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])
+  let key, at
+  if (rule.level) {
+    const ref = objVertsMm(rule.level.ref)
+    let ext = rule.level.end === 'min' ? Infinity : -Infinity
+    for (let i = 2; i < ref.length; i += 3) ext = rule.level.end === 'min' ? Math.min(ext, ref[i]) : Math.max(ext, ref[i])
+    at = ext + rule.level.offset
+    key = (p) => p[2]
+  } else {
+    const c = [0, 1, 2].map((k) => pts.reduce((a, p) => a + p[k], 0) / n)
+    // Hauptachse per Potenziteration auf der Kovarianzmatrix
+    const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+    for (const p of pts) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += (p[a] - c[a]) * (p[b] - c[b])
+    let ax = [1, 1, 1]
+    for (let it = 0; it < 50; it++) { const nx = [0, 1, 2].map((a) => C[a][0] * ax[0] + C[a][1] * ax[1] + C[a][2] * ax[2]); const l = Math.hypot(...nx); ax = nx.map((x) => x / l) }
+    const proj = (p) => (p[0] - c[0]) * ax[0] + (p[1] - c[1]) * ax[1] + (p[2] - c[2]) * ax[2]
+    let lo = Infinity, hi = -Infinity
+    for (const p of pts) { const s = proj(p); lo = Math.min(lo, s); hi = Math.max(hi, s) }
+    const endPt = (s) => c.map((x, k) => x + ax[k] * s)
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    const loIsProximal = dist(endPt(lo), HEART_MM) <= dist(endPt(hi), HEART_MM)
+    at = loIsProximal ? lo + (hi - lo) * rule.t : hi - (hi - lo) * rule.t
+    key = proj
+  }
+  let sel = pts.filter((p) => Math.abs(key(p) - at) <= 2.5)
+  if (sel.length < 3) sel = pts.slice().sort((a, b) => Math.abs(key(a) - at) - Math.abs(key(b) - at)).slice(0, 12)
+  const m = [0, 1, 2].map((k) => sel.reduce((a, p) => a + p[k], 0) / sel.length)
+  return toModel(...m).map((x) => Math.round(x * 1e5) / 1e5)
+}
+
 function processPart(id, maxTris, error) {
   const key = `${id}:${maxTris}:${error}`
   if (cache.has(key)) return cache.get(key)
@@ -168,8 +288,12 @@ const manifest = { generated: new Date().toISOString().slice(0, 10), source: 'Bo
 let total = 0
 const LOD_TRIS = 2500
 
+const isObj = (set) => set.source === 'obj'
+const partData = (set, p, maxTris, error) => (isObj(set) ? processObjPart(p.id, p.obj, maxTris, error) : processPart(p.id, maxTris, error))
+const partPresent = (set, p) => (isObj(set) ? p.obj.every((fj) => objPath(fj)) : existsSync(join(STL_DIR, `${p.id}.stl`)))
+
 for (const set of SETS) {
-  const present = set.parts.filter((p) => existsSync(join(STL_DIR, `${p.id}.stl`)))
+  const present = set.parts.filter((p) => partPresent(set, p))
   const missing = set.parts.filter((p) => !present.includes(p))
   if (missing.length) console.log(`  ${set.id}: nicht vorhanden → ${missing.map((m) => m.id).join(', ')}`)
   if (present.length < (set.minParts ?? 3)) { console.log(`✗ ${set.id}: zu wenige Strukturen (${present.length}) – Set entfällt`); continue }
@@ -181,7 +305,7 @@ for (const set of SETS) {
   const mat = doc.createMaterial('bone').setBaseColorFactor([0.86, 0.84, 0.8, 1]).setRoughnessFactor(0.75).setMetallicFactor(0)
   const parts = []
   for (const p of present) {
-    const r = processPart(p.id, p.maxTris ?? set.maxTris, p.error ?? set.error)
+    const r = partData(set, p, p.maxTris ?? set.maxTris, p.error ?? set.error)
     const prim = doc.createPrimitive()
       .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(r.positions))
       .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(r.normals))
@@ -189,7 +313,10 @@ for (const set of SETS) {
       .setMaterial(mat)
     const mesh = doc.createMesh(p.id).addPrimitive(prim)
     scene.addChild(doc.createNode(p.id).setMesh(mesh).setExtras({ en: names.get(p.id) ?? null, group: p.group }))
-    parts.push({ id: p.id, en: names.get(p.id) ?? null, group: p.group, rawTris: r.rawTris, tris: r.tris, centroid: r.centroid, surface: r.surface, min: r.min, max: r.max })
+    const part = { id: p.id, en: names.get(p.id) ?? null, group: p.group, rawTris: r.rawTris, tris: r.tris, centroid: r.centroid, surface: r.surface, min: r.min, max: r.max }
+    if (p.obj) part.source = p.obj
+    if (p.tast) part.tast = tastPoint(p.obj, p.tast)
+    parts.push(part)
   }
   await doc.transform(dedup(), prune(), quantize({ quantizationVolume: 'scene', quantizePosition: 16, quantizeNormal: 10 }))
   const file = join(OUT, `${set.id}.glb`)
@@ -204,11 +331,11 @@ for (const set of SETS) {
   lod.getRoot().setDefaultScene(lodScene)
   const lodMat = lod.createMaterial('bone').setBaseColorFactor([0.86, 0.84, 0.8, 1]).setRoughnessFactor(0.75).setMetallicFactor(0)
   for (const p of present) {
-    const r = processPart(p.id, LOD_TRIS, 0.02)
+    const r = partData(set, p, isObj(set) ? Math.min(LOD_TRIS, Math.max(60, Math.round((p.maxTris ?? set.maxTris) / 3))) : LOD_TRIS, 0.02)
     const prim = lod.createPrimitive()
       .setAttribute('POSITION', lod.createAccessor().setType('VEC3').setArray(r.positions))
       .setAttribute('NORMAL', lod.createAccessor().setType('VEC3').setArray(r.normals))
-      .setIndices(lod.createAccessor().setType('SCALAR').setArray(new Uint16Array(r.indices)))
+      .setIndices(lod.createAccessor().setType('SCALAR').setArray(r.positions.length / 3 < 65535 ? new Uint16Array(r.indices) : r.indices))
       .setMaterial(lodMat)
     lodScene.addChild(lod.createNode(p.id).setMesh(lod.createMesh(p.id).addPrimitive(prim)))
   }

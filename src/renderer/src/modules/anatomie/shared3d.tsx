@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cx } from '../../design/ui'
 import { SET_INFO, structureById, type SetId } from '@/content/anatomie'
-import type { SetModel } from './three/model'
+import { isVesselSet, toScene, type SetModel } from './three/model'
 import { Eye, EyeOff } from 'lucide-react'
 
 /** Beschreibt, wo das Gesuchte relativ zum Angeklickten liegt (aus den Modellschwerpunkten; Patientensicht). */
@@ -50,16 +50,29 @@ export const layerOf = (id: string): string => structureById(id)?.layer ?? ''
 export function FaceStructure({ model, id, distance = 6 }: { model: SetModel; id: string | null; distance?: number }) {
   const { camera, controls, invalidate } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void }
   useEffect(() => {
-    if (!id) return
+    if (!id) {
+      // Gefäß-Sets: nach einer vergrößerten Ansicht wieder das ganze Modell zeigen
+      if (isVesselSet(model.set)) {
+        camera.position.set(0, 0.5, distance)
+        camera.lookAt(0, 0, 0)
+        if (controls) { controls.target.set(0, 0, 0); controls.update() }
+        invalidate()
+      }
+      return
+    }
     const p = model.byId.get(id)
     if (!p) return
     const d = p.centroid.clone().sub(model.center)
     if (d.length() < model.radius * 0.15) d.set(-0.6, 0.25, 1)
     d.y = Math.max(-0.3, Math.min(d.y, 0.9)) * 0.6
-    d.normalize().multiplyScalar(distance)
+    // dünne Gefäße: näher heran und auf die Struktur statt auf die Modellmitte zielen
+    const vessel = isVesselSet(model.set)
+    const look = vessel ? toScene(model, p.centroid) : new THREE.Vector3()
+    if (vessel) d.set(Math.sign(d.x) * 0.35, 0.12, 1)
+    d.normalize().multiplyScalar(vessel ? distance * 0.36 : distance).add(look)
     camera.position.copy(d)
-    camera.lookAt(0, 0, 0)
-    if (controls) { controls.target.set(0, 0, 0); controls.update() }
+    camera.lookAt(look)
+    if (controls) { controls.target.copy(look); controls.update() }
     invalidate()
   }, [id, model, camera, controls, distance, invalidate])
   return null

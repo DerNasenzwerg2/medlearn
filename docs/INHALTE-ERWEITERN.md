@@ -19,6 +19,8 @@ Alle Inhalte sind typisierte TypeScript-Daten unter `src/renderer/src/content/`.
 - `id` ist die FMA-ID und zugleich der Knotenname im GLB-Modell.
 - Neue 3D-Strukturen: STL aus BodyParts3D in `scripts/models/sets.mjs` einem Set zuordnen, `npm run models` ausführen, Katalogeintrag anlegen. Der Test `tests/anatomie.test.ts` schlägt fehl, wenn ein Mesh keinen Katalogeintrag hat.
 - `synonyms.de` / `synonyms.la` bestimmen, welche Eingaben im Schreibmodus akzeptiert werden.
+- **Pulstaststellen** (`content/anatomie/pulse.ts`, Set `pulse`): Modelle aus BodyParts3D 4.3 (OBJ). Abruf der benötigten Dateien mit `node scripts/models/fetch-obj.mjs` (Ordner `BP3D_OBJ_DIR`), Zuordnung in `scripts/models/sets.mjs` (`source: 'obj'`, `obj: [FJ-Dateien]`). Die 4.3-Meshes haben einen anderen Koordinatenbezug als die STL-Sammlung – ein OBJ-Set wird deshalb vollständig aus 4.3 gebaut. Arterien mit Taststelle tragen `puls: { stelle, technik, hinweis }` und eine Tastpunkt-Regel `tast` (Höhe relativ zu einem Knochenende oder Anteil der Gefäßlänge); der Build schreibt den Punkt als `tast` ins Manifest.
+- `SET_INFO[set].contextLayers`: Ebenen, die nur der Orientierung dienen (z. B. Knochen bei den Pulstaststellen). Sie sind nie Lernziele (`targetsInSet`).
 
 ## Karteikarten (vorgefertigte Sätze)
 

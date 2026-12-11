@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Button, cx } from '../../design/ui'
-import { displayName, structureById, type SetId } from '@/content/anatomie'
-import { AnatomyModel, baseColor, useSetModel, type SetModel } from './three/model'
+import { displayName, isContext, structureById, type SetId } from '@/content/anatomie'
+import { AnatomyModel, baseColor, isVesselSet, useSetModel, type SetModel } from './three/model'
 import { Stage, VIEWS, viewDir, type ViewId } from './three/Stage'
 import { ModeHeader, SetSwitch } from './chrome'
 import { logStructureAnswer, shuffle, tone } from './lib'
@@ -168,7 +168,8 @@ function Scene({ set, view, round, look, onAnchors, placedKey }: { set: SetId; v
 
 /** Rendert jede Struktur in eindeutiger Farbe in ein Offscreen-Ziel und wählt gut sichtbare Strukturen + Ankerpixel. */
 function pickAnchors(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, model: SetModel, cssW: number, cssH: number): Anchor[] {
-  const W = 400, H = Math.max(1, Math.round((400 * cssH) / Math.max(1, cssW)))
+  // Gefäß-Sets: höhere Auflösung, damit dünne Arterien genug Pixel bekommen
+  const W = isVesselSet(model.set) ? 900 : 400, H = Math.max(1, Math.round((W * cssH) / Math.max(1, cssW)))
   const rt = new THREE.WebGLRenderTarget(W, H)
   const ids = model.parts.map((p) => p.id)
   const index = new Map(ids.map((id, i) => [id, i + 1]))
@@ -179,7 +180,8 @@ function pickAnchors(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.
     if (!mesh.isMesh) return
     saved.push({ o: mesh, m: mesh.material, v: mesh.visible })
     const k = index.get(mesh.name)
-    if (!k) { mesh.visible = false; return }
+    // Orientierungsstrukturen (z. B. Knochen bei den Pulstaststellen) sind keine Ziele und verdecken nichts
+    if (!k || isContext(model.set, mesh.name)) { mesh.visible = false; return }
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color((k * 4) / 255, 0, 0), toneMapped: false })
     mats.push(mat)
     mesh.material = mat
@@ -215,7 +217,8 @@ function pickAnchors(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.
     if (!arr) { arr = []; px.set(k, arr) }
     arr.push(x, y)
   }
-  const minPx = W * H * 0.0025
+  // dünne Gefäße bedecken nur wenige Pixel (ihre Hülle wird mitgerendert) → niedrigere Schwelle
+  const minPx = isVesselSet(model.set) ? 40 : W * H * 0.0025
   const candidates: Anchor[] = []
   for (const [k, arr] of px) {
     const n = arr.length / 2

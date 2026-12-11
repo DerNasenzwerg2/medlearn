@@ -4,7 +4,7 @@ import { Lightbulb, Volume2 } from 'lucide-react'
 import { Button, cx } from '../../design/ui'
 import { useSettings } from '../../lib/settings'
 import { matchTerm } from '../../lib/text'
-import { SET_INFO, acceptedTerms, structureById, structuresInSet, type Lang, type SetId } from '@/content/anatomie'
+import { SET_INFO, acceptedTerms, structureById, targetsInSet, type Lang, type SetId } from '@/content/anatomie'
 import { Carousel, type ItemState } from './three/Carousel'
 import { Keyboard } from './Keyboard'
 import { MiniToggle, ModeHeader } from './chrome'
@@ -20,7 +20,7 @@ interface Stat { r1Errors: number; r2: Result | null; r2Input: string; r2Hints: 
 const PHASE_LABEL: Record<Exclude<Phase, 'ende'>, string> = { r1: 'Runde 1 · Schreiben', r2: 'Runde 2 · Erinnern', wdh: 'Wiederholung' }
 
 function newRun(set: SetId, only?: string[]) {
-  const pool = only ?? shuffle(structuresInSet(set).map((s) => s.id)).slice(0, ROUND)
+  const pool = only ?? shuffle(targetsInSet(set).map((s) => s.id)).slice(0, ROUND)
   const items = shuffle(pool)
   return { items, track: [...items, ...shuffle(items)], pos: 0, wdhAdded: false }
 }

@@ -151,7 +151,7 @@ export const AXIAL: Structure[] = [
     meta: meta('erc')
   },
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? AX.claviculaR : AX.claviculaL, sets: ['thorax'], layer: 'schultergürtel', system: 'skelett', region: 'obere-extremitaet', side,
+    id: side === 'rechts' ? AX.claviculaR : AX.claviculaL, sets: ['thorax', 'pulse'], layer: 'schultergürtel', system: 'skelett', region: 'obere-extremitaet', side,
     de: 'Schlüsselbein', la: 'Clavicula', en: `${side === 'rechts' ? 'right' : 'left'} clavicle`,
     synonyms: { de: [], la: ['Klavikula'] },
     lage: 'S-förmig gebogener Knochen zwischen Brustbein (Handgriff) und Schulterhöhe (Akromion des Schulterblatts); gut unter der Haut tastbar.',
@@ -163,7 +163,7 @@ export const AXIAL: Structure[] = [
     meta: meta()
   })),
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? AX.scapulaR : AX.scapulaL, sets: ['thorax'], layer: 'schultergürtel', system: 'skelett', region: 'obere-extremitaet', side,
+    id: side === 'rechts' ? AX.scapulaR : AX.scapulaL, sets: ['thorax', 'pulse'], layer: 'schultergürtel', system: 'skelett', region: 'obere-extremitaet', side,
     de: 'Schulterblatt', la: 'Scapula', en: `${side === 'rechts' ? 'right' : 'left'} scapula`,
     synonyms: { de: [], la: ['Skapula'] },
     lage: 'Flacher, dreieckiger Knochen auf der Rückseite des Brustkorbs (etwa Höhe 2. bis 7. Rippe); mit Schultergräte (Spina scapulae), Schulterhöhe (Akromion) und Gelenkpfanne (Cavitas glenoidalis).',
@@ -192,7 +192,7 @@ export const AXIAL: Structure[] = [
     meta: meta('dnqpDekubitus')
   },
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? AX.coxaeR : AX.coxaeL, sets: ['spine'], layer: 'becken', system: 'skelett', region: 'becken', side,
+    id: side === 'rechts' ? AX.coxaeR : AX.coxaeL, sets: ['spine', 'pulse'], layer: 'becken', system: 'skelett', region: 'becken', side,
     de: 'Hüftbein', la: 'Os coxae', en: `${side === 'rechts' ? 'right' : 'left'} hip bone`,
     synonyms: { de: ['Hüftknochen'], la: [] },
     lage: 'Paariger Beckenknochen aus drei verschmolzenen Anteilen: Darmbein (Os ilium), Sitzbein (Os ischii) und Schambein (Os pubis); diese treffen sich in der Hüftpfanne (Acetabulum).',

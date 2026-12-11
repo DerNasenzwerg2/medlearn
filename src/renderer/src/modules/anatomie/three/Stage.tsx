@@ -52,9 +52,11 @@ interface StageProps {
   onMissed?: () => void
   /** initiale Kamerarichtung */
   view?: ViewId
+  /** kleinster Kameraabstand als Anteil von distance (Standard 0,35) */
+  minZoom?: number
 }
 
-export function Stage({ children, className, distance = 6, fov = 30, controls = true, shadow = true, shadowY = -1.15, frameloop = 'always', clipping = false, onMissed, view = 'anterior' }: StageProps) {
+export function Stage({ children, className, distance = 6, fov = 30, controls = true, shadow = true, shadowY = -1.15, frameloop = 'always', clipping = false, onMissed, view = 'anterior', minZoom = 0.35 }: StageProps) {
   const pos = viewDir(view).normalize().multiplyScalar(distance)
   return (
     <div className={className ?? 'relative'}>
@@ -73,31 +75,33 @@ export function Stage({ children, className, distance = 6, fov = 30, controls = 
           {shadow && <FloorGlow y={shadowY} />}
           {shadow && <ContactShadows position={[0, shadowY, 0]} scale={4.5} blur={2.6} far={2.4} opacity={0.8} resolution={256} color="#000000" />}
         </Suspense>
-        {controls && <Controls distance={distance} />}
+        {controls && <Controls distance={distance} minZoom={minZoom} />}
       </Canvas>
       <LoadingVeil />
     </div>
   )
 }
 
-function Controls({ distance }: { distance: number }) {
-  return <OrbitControls makeDefault enablePan enableDamping dampingFactor={0.08} minDistance={distance * 0.35} maxDistance={distance * 2.2} rotateSpeed={0.7} zoomSpeed={0.8} />
+function Controls({ distance, minZoom }: { distance: number; minZoom: number }) {
+  return <OrbitControls makeDefault enablePan enableDamping dampingFactor={0.08} minDistance={distance * minZoom} maxDistance={distance * 2.2} rotateSpeed={0.7} zoomSpeed={0.8} />
 }
 
 /** Fährt die Kamera weich in eine Standardansicht. `request` ändert sich bei jedem Klick (Zähler). */
-export function CameraRig({ view, request, distance = 6, dir }: { view: ViewId; request: number; distance?: number; dir?: THREE.Vector3 }) {
+export function CameraRig({ view, request, distance = 6, dir, target }: { view: ViewId; request: number; distance?: number; dir?: THREE.Vector3; target?: THREE.Vector3 }) {
   const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null }
   const goal = useRef<THREE.Vector3 | null>(null)
+  const aim = useRef(new THREE.Vector3())
   useEffect(() => {
     if (request === 0) return
-    goal.current = (dir ? dir.clone() : viewDir(view)).normalize().multiplyScalar(distance)
-  }, [view, request, distance, dir])
+    aim.current.copy(target ?? new THREE.Vector3())
+    goal.current = (dir ? dir.clone() : viewDir(view)).normalize().multiplyScalar(distance).add(aim.current)
+  }, [view, request, distance, dir, target])
   useFrame((_, dt) => {
     if (!goal.current) return
     const k = 1 - Math.exp(-dt * 6)
     camera.position.lerp(goal.current, k)
-    if (controls) { controls.target.lerp(new THREE.Vector3(0, 0, 0), k); controls.update() }
-    camera.lookAt(controls ? controls.target : new THREE.Vector3())
+    if (controls) { controls.target.lerp(aim.current, k); controls.update() }
+    camera.lookAt(controls ? controls.target : aim.current)
     if (camera.position.distanceTo(goal.current) < 0.01) goal.current = null
   })
   return null

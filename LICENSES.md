@@ -10,6 +10,10 @@ Originalquelle: https://lifesciencedb.jp/bp3d/ · bezogen über den Spiegel http
 zu Sets zusammengefasst (`scripts/build-models.mjs`). Die abgeleiteten Modelle in `src/renderer/public/models/`
 (und das daraus gerenderte Splash-Bild) stehen unter derselben Lizenz CC BY-SA 2.1 JP.
 
+Das Set **Pulstaststellen** (`pulse.glb`) stammt aus **BodyParts3D/Anatomography 4.3** (OBJ, gleiche Lizenz,
+© DBCLS), bezogen über den Spiegel https://github.com/olivercase/body_parts_3d_api (`scripts/models/fetch-obj.mjs`).
+Änderungen: OBJ → GLB, mehrere Teil-Meshes je Struktur zusammengeführt (z. B. Hand- und Fußskelett), vereinfacht, quantisiert.
+
 Struktur-IDs und englische Bezeichnungen: Foundational Model of Anatomy (FMA), University of Washington.
 
 ## Schriften (SIL Open Font License 1.1)

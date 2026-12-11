@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Float } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ChevronDown, ChevronRight, Eye, EyeOff, RotateCcw, Tags } from 'lucide-react'
+import { ChevronDown, ChevronRight, Eye, EyeOff, HeartPulse, RotateCcw, Tags } from 'lucide-react'
 import { cx } from '../../design/ui'
 import { SET_INFO, MODEL_LICENSE, displayName, structureById, structuresInSet, type SetId } from '@/content/anatomie'
-import { AnatomyModel, COLORS, baseColor, faceDir, toScene, useSetModel, type Look, type SetModel } from './three/model'
+import { AnatomyModel, COLORS, MANIFEST, baseColor, faceDir, toScene, vesselFocus, isVesselSet, quietColor, useSetModel, type Look, type SetModel } from './three/model'
+import { TastRings } from './three/TastRings'
 import { CameraRig, Stage, VIEWS, type ViewId } from './three/Stage'
 import { ModeHeader, SetSwitch, Slider } from './chrome'
 import { StructurePanel } from './StructurePanel'
@@ -24,7 +25,8 @@ export function Atlas({ set, onSet, onBack, initialStructure }: { set: SetId; on
   const [clipAxis, setClipAxis] = useState<ClipAxis>('aus')
   const [clipPos, setClipPos] = useState(0)
   const [labels, setLabels] = useState(false)
-  const [view, setView] = useState<{ v: ViewId; n: number; dir?: THREE.Vector3 }>(() => initialStructure && structureById(initialStructure)?.sets.includes(set) ? { v: 'anterior', n: 1, dir: faceDir(set, initialStructure) } : { v: 'anterior', n: 0 })
+  const [tast, setTast] = useState(true)
+  const [view, setView] = useState<ViewState>(() => initialStructure && structureById(initialStructure)?.sets.includes(set) ? { v: 'anterior', n: 1, ...focusView(set, initialStructure) } : { v: 'anterior', n: 0 })
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
 
   // Set-Wechsel: Zustand zurücksetzen
@@ -34,6 +36,14 @@ export function Atlas({ set, onSet, onBack, initialStructure }: { set: SetId; on
     prevSet.current = set
     setSelected(null); setHidden(new Set()); setHiddenLayers(new Set()); setIsolated(false); setExplode(0); setClipAxis('aus')
   }, [set])
+
+  // neue Struktur über die Navigation (z. B. Link aus einem anderen Modul), während der Atlas schon offen ist
+  const prevInitial = useRef(initialStructure)
+  useEffect(() => {
+    if (prevInitial.current === initialStructure) return
+    prevInitial.current = initialStructure
+    if (initialStructure && structureById(initialStructure)?.sets.includes(set)) { setSelected(initialStructure); setView((x) => ({ v: 'anterior', n: x.n + 1, ...focusView(set, initialStructure) })) }
+  }, [initialStructure, set])
 
   const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0), [])
   useEffect(() => {
@@ -54,27 +64,31 @@ export function Atlas({ set, onSet, onBack, initialStructure }: { set: SetId; on
     const sel = id === selected
     const hov = id === hovered && !sel
     return {
-      color: sel ? COLORS.select : baseColor(id),
+      // Gefäß-Sets: bei Auswahl übrige Gefäße gedämpft, damit die gewählte Arterie heraussticht
+      color: sel ? COLORS.select : selected && isVesselSet(set) ? quietColor(id, set) : baseColor(id),
       opacity: sel ? 1 : opacity,
       visible: isVisible(id),
       glow: sel ? 0.5 : hov ? 0.9 : 0
     }
   }
 
-  const focus = (id: string): void => { setSelected(id); setView((x) => ({ v: x.v, n: x.n + 1, dir: faceDir(set, id) })) }
+  const focus = (id: string): void => { setSelected(id); setView((x) => ({ v: x.v, n: x.n + 1, ...focusView(set, id) })) }
   const sel = selected ? structureById(selected) : undefined
   const info = SET_INFO[set]
   const labelLayer = useRef(new Map<string, HTMLDivElement>()).current
   const labelIds = labels ? structuresInSet(set).map((x) => x.id).filter(isVisible) : selected ? [selected] : []
+  // Tastpunkte (nur Sets mit Pulstaststellen): alle bei eingeschaltetem Schalter, sonst nur der ausgewählte
+  const tastAll = useMemo(() => (MANIFEST.sets[set]?.parts ?? []).filter((p) => p.tast).map((p) => p.id), [set])
+  const tastIds = (tast ? tastAll : tastAll.filter((id) => id === selected)).filter(isVisible)
 
   return (
     <div className="relative flex h-full bg-black text-white" onPointerMove={(e) => setPointer({ x: e.clientX, y: e.clientY })}>
       <div className="relative min-w-0 flex-1">
-        <Stage className="absolute inset-0" clipping onMissed={() => setSelected(null)} view="anterior">
+        <Stage className="absolute inset-0" clipping onMissed={() => setSelected(null)} view="anterior" minZoom={isVesselSet(set) ? 0.12 : 0.35}>
           <AtlasScene set={set} look={look} explode={explode} clipPlane={clipAxis === 'aus' ? null : clipPlane}
             onPick={(id) => setSelected((cur) => (cur === id ? null : id))} onHover={setHovered}
-            labelIds={labelIds} selected={selected} layer={labelLayer} />
-          <CameraRig view={view.v} request={view.n} dir={view.dir} />
+            labelIds={labelIds} selected={selected} layer={labelLayer} tastIds={tastIds} />
+          <CameraRig view={view.v} request={view.n} dir={view.dir} target={view.target} distance={view.distance} />
         </Stage>
 
         <LabelLayer ids={labelIds} selected={selected} layer={labelLayer} />
@@ -112,6 +126,10 @@ export function Atlas({ set, onSet, onBack, initialStructure }: { set: SetId; on
               <Slider label="" value={clipPos} min={-1} max={1} onChange={setClipPos} disabled={clipAxis === 'aus'} />
             </div>
             <Sep />
+            {tastAll.length > 0 && (
+              <button onClick={() => setTast((t) => !t)} title="Tastpunkte zeigen" aria-pressed={tast}
+                className={cx('inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors', tast ? 'bg-[#ff4d4d]/15 text-[#ff8a80]' : 'text-white/50 hover:text-white')}><HeartPulse size={14} />Tastpunkte</button>
+            )}
             <button onClick={() => setLabels((l) => !l)} title="Beschriftungen"
               className={cx('grid h-7 w-7 place-items-center rounded-full transition-colors', labels ? 'bg-white text-black' : 'text-white/50 hover:text-white')}><Tags size={14} /></button>
             <button title="Zurücksetzen" onClick={() => { setSelected(null); setHidden(new Set()); setHiddenLayers(new Set()); setIsolated(false); setOpacity(1); setExplode(0); setClipAxis('aus'); setClipPos(0); setView((x) => ({ v: 'anterior', n: x.n + 1, dir: undefined })) }}
@@ -148,20 +166,28 @@ export function Atlas({ set, onSet, onBack, initialStructure }: { set: SetId; on
   )
 }
 
+interface ViewState { v: ViewId; n: number; dir?: THREE.Vector3; target?: THREE.Vector3; distance?: number }
+/** Kamera auf eine Struktur: in Gefäß-Sets vergrößert auf die Arterie, sonst Drehung zur Struktur */
+function focusView(set: SetId, id: string): Omit<ViewState, 'v' | 'n'> {
+  const f = vesselFocus(set, id)
+  return f ? { dir: f.dir, target: f.target, distance: f.distance } : { dir: faceDir(set, id) }
+}
+
 const structureIdsOf = (set: SetId): string[] => structuresInSet(set).map((c) => c.id)
 
 function toggle<T>(set: Set<T>, v: T): Set<T> { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n }
 const Sep = () => <span className="h-4 w-px bg-white/10" />
 
-function AtlasScene({ set, look, explode, clipPlane, onPick, onHover, labelIds, selected, layer }: {
+function AtlasScene({ set, look, explode, clipPlane, onPick, onHover, labelIds, selected, layer, tastIds }: {
   set: SetId; look: (id: string) => Look; explode: number; clipPlane: THREE.Plane | null; onPick: (id: string) => void; onHover: (id: string | null) => void
-  labelIds: string[]; selected: string | null; layer: Map<string, HTMLDivElement>
+  labelIds: string[]; selected: string | null; layer: Map<string, HTMLDivElement>; tastIds: string[]
 }) {
   const model = useSetModel(set)
   return (
     <Float speed={1.1} rotationIntensity={0.08} floatIntensity={0.35} floatingRange={[-0.03, 0.03]}>
       <AnatomyModel model={model} look={look} explode={explode} clipPlane={clipPlane} interactive onPick={onPick} onHover={onHover} />
       <Labels model={model} explode={explode} ids={labelIds} selected={selected} layer={layer} />
+      {tastIds.length > 0 && <TastRings model={model} ids={tastIds} explode={explode} strong={selected} />}
     </Float>
   )
 }

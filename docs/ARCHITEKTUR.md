@@ -66,6 +66,7 @@ Siehe `docs/INHALTE-ERWEITERN.md`.
 
 - Quelle: **BodyParts3D** (© Database Center for Life Science, CC BY-SA 2.1 JP), Struktur-IDs nach Foundational Model of Anatomy (FMA).
 - Pipeline `scripts/build-models.mjs`: STL → GLB, Vereinfachung (meshoptimizer), ein Knoten pro Struktur, Name = FMA-ID.
+- Set Pulstaststellen: OBJ aus BodyParts3D 4.3 (eigener Koordinatenbezug, daher Knochen und Arterien konsistent aus 4.3), Tastpunkte im Manifest; dünne Gefäße erhalten in der Darstellung eine Hülle (Sichtbarkeit und Trefferfläche), Knochen sind Orientierung (`contextLayers`).
 - Abgeleitete Modelle stehen unter derselben Lizenz (CC BY-SA); Nachweis in `LICENSES.md` und in der App.
 
 ## 7. Tests

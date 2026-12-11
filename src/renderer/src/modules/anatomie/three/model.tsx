@@ -3,10 +3,11 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import manifestJson from '@/content/anatomie/modelManifest.json'
-import { SET_ORDER, structureById, type SetId, type Structure } from '@/content/anatomie'
+import { SET_INFO, SET_ORDER, isContextLayer, structureById, type SetId, type Structure } from '@/content/anatomie'
 
 type V3 = [number, number, number]
-export interface PartInfo { id: string; en: string | null; group: string; tris: number; centroid: V3; surface: V3; min: V3; max: V3 }
+/** tast = Tastpunkt einer Pulstaststelle (Gefäßmitte, Modellkoordinaten m; siehe scripts/build-models.mjs) */
+export interface PartInfo { id: string; en: string | null; group: string; tris: number; centroid: V3; surface: V3; min: V3; max: V3; tast?: V3 }
 interface SetManifest { file: string; lod?: string; bytes: number; min: V3; max: V3; center: V3; parts: PartInfo[] }
 export const MANIFEST = manifestJson as unknown as { source: string; sets: Partial<Record<SetId, SetManifest>> }
 
@@ -71,6 +72,25 @@ export function toScene(model: SetModel, v: THREE.Vector3, out = new THREE.Vecto
   return out.copy(v).sub(model.center).divideScalar(model.radius)
 }
 
+/**
+ * Kameraeinstellung für eine Struktur in Gefäß-Sets (aus dem Manifest): Ziel = Tastpunkt bzw. Schwerpunkt in
+ * Szenenkoordinaten, Blick von vorn leicht zur Körperseite; A. poplitea von hinten, A. tibialis posterior von innen.
+ */
+export function vesselFocus(set: SetId, id: string): { dir: THREE.Vector3; target: THREE.Vector3; distance: number } | null {
+  const m = MANIFEST.sets[set]
+  const p = m?.parts.find((x) => x.id === id)
+  if (!m || !p || !isVesselSet(set)) return null
+  const r = Math.max(m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]) / 2
+  const at = new THREE.Vector3(...(p.tast ?? p.centroid))
+  const target = at.clone().sub(new THREE.Vector3(...m.center)).divideScalar(r)
+  const side = Math.sign(p.centroid[0] - m.center[0])
+  const la = structureById(id)?.la
+  const dir = la === 'Arteria poplitea' ? new THREE.Vector3(side * 0.3, 0.15, -1)
+    : la === 'Arteria tibialis posterior' ? new THREE.Vector3(-side * 1, 0.15, 0.5)
+      : new THREE.Vector3(side * 0.35, 0.12, 1)
+  return { dir, target, distance: 2.2 }
+}
+
 /** Blickrichtung (normiert), aus der eine Struktur gut sichtbar ist – aus dem Manifest, ohne geladenes Modell */
 export function faceDir(set: SetId, id: string): THREE.Vector3 {
   const m = MANIFEST.sets[set]
@@ -101,12 +121,61 @@ const ORGAN_COLORS: Record<string, string> = {
   FMA7394: '#cfc5b4', FMA7409: '#cfc5b4', FMA13295: '#a8665b'
 }
 const LUNG = '#c7a2a0'
+/** Arterien mit Pulstaststelle: kräftiges Rot; übrige Arterien des Pulse-Sets etwas dunkler */
+const PULSE_ARTERY = '#e5463b'
+const ARTERY = '#a8443b'
 
 export function baseColor(id: string): string {
   if (ORGAN_COLORS[id]) return ORGAN_COLORS[id]
   const s = structureById(id)
   if (s?.layer === 'lunge') return LUNG
+  if (s?.puls) return PULSE_ARTERY
+  if (s?.system === 'herz-kreislauf') return ARTERY
   return COLORS.bone
+}
+
+/* ---------------- Sets mit Orientierungsebenen (Pulstaststellen) ---------------- */
+
+/** Grundfarbe, wenn gerade eine andere Struktur rot markiert ist: Gefäße gedämpft, damit das Ziel heraussticht */
+export const QUIET_VESSEL = '#6a2f2a'
+export function quietColor(id: string, set: SetId): string {
+  return isVesselSet(set) && structureById(id)?.system === 'herz-kreislauf' ? QUIET_VESSEL : baseColor(id)
+}
+
+/** Set mit dünnen Gefäßen als Lernzielen und Knochen nur zur Orientierung */
+export const isVesselSet = (set: SetId): boolean => !!SET_INFO[set].contextLayers?.length
+const isVessel = (s: Structure | undefined): boolean => s?.system === 'herz-kreislauf'
+/** Knochen in Orientierungsebenen: halbtransparent, solange sie nicht hervorgehoben sind */
+const CONTEXT_BONE_OPACITY = 0.34
+
+function adjustLook(set: SetId, s: Structure | undefined, look: Look): Look {
+  if (!s || !isVesselSet(set) || isVessel(s) || !isContextLayer(set, s.layer)) return look
+  if (look.glow) return look
+  return { ...look, opacity: Math.min(look.opacity ?? 1, CONTEXT_BONE_OPACITY) }
+}
+
+/** Gefäßhülle (nur Darstellung): Oberfläche entlang der Normalen aufgeblasen – macht dünne Arterien sicht- und klickbar */
+function haloGeometry(part: Part, widthM: number): THREE.BufferGeometry {
+  const pos = part.geometry.getAttribute('position')
+  const nor = part.geometry.getAttribute('normal')
+  const out = new Float32Array(pos.count * 3)
+  const sx = widthM / part.scale.x, sy = widthM / part.scale.y, sz = widthM / part.scale.z
+  for (let i = 0; i < pos.count; i++) {
+    out[i * 3] = pos.getX(i) + nor.getX(i) * sx
+    out[i * 3 + 1] = pos.getY(i) + nor.getY(i) * sy
+    out[i * 3 + 2] = pos.getZ(i) + nor.getZ(i) * sz
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3))
+  if (part.geometry.index) g.setIndex(part.geometry.index)
+  g.computeBoundingSphere()
+  return g
+}
+const haloCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+function haloFor(part: Part): THREE.BufferGeometry {
+  let g = haloCache.get(part.geometry)
+  if (!g) { g = haloGeometry(part, part.structure?.puls ? 0.0045 : 0.0025); haloCache.set(part.geometry, g) }
+  return g
 }
 
 /* ---------------- Darstellung ---------------- */
@@ -117,6 +186,8 @@ export interface Look {
   visible?: boolean
   /** leichte Eigenleuchtkraft (Hover/Hervorhebung), 0–1 */
   glow?: number
+  /** Deckkraft der Gefäßhülle (nur Gefäße in Sets mit Orientierungsebenen); Standard abhängig von der Hervorhebung */
+  halo?: number
 }
 
 interface ModelProps {
@@ -125,6 +196,8 @@ interface ModelProps {
   /** 0 = zusammen, 1 = maximal auseinander */
   explode?: number
   clipPlane?: THREE.Plane | null
+  /** mehrere Schnittebenen (z. B. Ausschnitt um ein Gefäß); ersetzt clipPlane */
+  clipPlanes?: THREE.Plane[] | null
   interactive?: boolean
   onPick?: (id: string, point: THREE.Vector3) => void
   onHover?: (id: string | null) => void
@@ -133,13 +206,14 @@ interface ModelProps {
 }
 
 /** Rendert ein Set zentriert und auf ±1 normiert. Jede Struktur bekommt ein eigenes Material (geteilte Geometrie). */
-export function AnatomyModel({ model, look, explode = 0, clipPlane = null, interactive = false, onPick, onHover, instant = false }: ModelProps) {
+export function AnatomyModel({ model, look, explode = 0, clipPlane = null, clipPlanes = null, interactive = false, onPick, onHover, instant = false }: ModelProps) {
   const s = 1 / model.radius
+  const planes = useMemo(() => clipPlanes ?? (clipPlane ? [clipPlane] : null), [clipPlanes, clipPlane])
   return (
     <group scale={s} position={[-model.center.x * s, -model.center.y * s, -model.center.z * s]}>
       {model.parts.map((p) => (
-        <PartMesh key={p.id} part={p} model={model} look={look(p.id)} explode={explode} clipPlane={clipPlane}
-          interactive={interactive} onPick={onPick} onHover={onHover} instant={instant} />
+        <PartMesh key={p.id} part={p} model={model} look={adjustLook(model.set, p.structure, look(p.id))} explode={explode} clipPlanes={planes}
+          interactive={interactive} onPick={onPick} onHover={onHover} instant={instant} halo={isVesselSet(model.set) && isVessel(p.structure)} />
       ))}
     </group>
   )
@@ -148,8 +222,12 @@ export function AnatomyModel({ model, look, explode = 0, clipPlane = null, inter
 const noRaycast = (): void => {}
 const tmpColor = new THREE.Color()
 
-function PartMesh({ part, model, look, explode, clipPlane, interactive, onPick, onHover, instant }: { part: Part; model: SetModel; look: Look; explode: number; clipPlane: THREE.Plane | null; interactive: boolean; onPick?: ModelProps['onPick']; onHover?: ModelProps['onHover']; instant: boolean }) {
+function PartMesh({ part, model, look, explode, clipPlanes, interactive, onPick, onHover, instant, halo }: { part: Part; model: SetModel; look: Look; explode: number; clipPlanes: THREE.Plane[] | null; interactive: boolean; onPick?: ModelProps['onPick']; onHover?: ModelProps['onHover']; instant: boolean; halo: boolean }) {
   const ref = useRef<THREE.Mesh>(null)
+  const haloRef = useRef<THREE.Mesh>(null)
+  const haloGeo = useMemo(() => (halo ? haloFor(part) : null), [halo, part])
+  const haloMat = useMemo(() => (halo ? new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: 0, depthWrite: false, side: THREE.BackSide, toneMapped: false }) : null), [halo]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => haloMat?.dispose(), [haloMat])
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.62, metalness: 0.0 }), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => mat.dispose(), [mat])
 
@@ -162,25 +240,30 @@ function PartMesh({ part, model, look, explode, clipPlane, interactive, onPick, 
   target.current.opacity = opacity
   target.current.glow = look.glow ?? 0
   target.current.offset.copy(dir).multiplyScalar(explode * 1.1)
+  const haloOpacity = !halo ? 0 : look.halo ?? (look.glow ? 0.55 : look.color === QUIET_VESSEL ? 0.05 : part.structure?.puls ? 0.3 : 0.14) * Math.min(1, opacity * 1.4)
 
   useEffect(() => {
-    mat.clippingPlanes = clipPlane ? [clipPlane] : []
-    mat.side = clipPlane ? THREE.DoubleSide : THREE.FrontSide
+    mat.clippingPlanes = clipPlanes ?? []
+    mat.side = clipPlanes ? THREE.DoubleSide : THREE.FrontSide
     mat.needsUpdate = true
-  }, [clipPlane, mat])
+    if (haloMat) { haloMat.clippingPlanes = clipPlanes ?? []; haloMat.needsUpdate = true }
+  }, [clipPlanes, mat, haloMat])
 
   useEffect(() => {
     const transparent = opacity < 0.999
     if (mat.transparent !== transparent) { mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true }
     if (ref.current) ref.current.raycast = visible && interactive && opacity > 0.08 ? THREE.Mesh.prototype.raycast : noRaycast
+    // Gefäßhülle als vergrößerte Trefferfläche (Klick/Hover werden an das Gefäß weitergereicht)
+    if (haloRef.current) haloRef.current.raycast = visible && interactive && opacity > 0.08 ? THREE.Mesh.prototype.raycast : noRaycast
   }, [opacity, visible, interactive, mat])
 
   const apply = (k: number): void => {
     const t = target.current
     mat.color.lerp(t.color, k)
     mat.opacity += (t.opacity - mat.opacity) * k
-    tmpColor.copy(t.color).multiplyScalar(t.glow * 0.35)
+    tmpColor.copy(t.color).multiplyScalar(t.glow * 0.35 + (halo ? 0.12 : 0))
     mat.emissive.lerp(tmpColor, k)
+    if (haloMat) { haloMat.color.lerp(t.color, k); haloMat.opacity += (haloOpacity - haloMat.opacity) * k }
     if (ref.current) {
       const want = tmpV.copy(part.position).add(t.offset)
       ref.current.position.lerp(want, k)
@@ -204,7 +287,9 @@ function PartMesh({ part, model, look, explode, clipPlane, interactive, onPick, 
       onPointerOver={interactive ? (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover?.(part.id); document.body.style.cursor = 'pointer' } : undefined}
       onPointerOut={interactive ? () => { onHover?.(null); document.body.style.cursor = '' } : undefined}
       onClick={interactive ? (e: ThreeEvent<MouseEvent>) => { if (e.delta > 6) return; e.stopPropagation(); onPick?.(part.id, e.point) } : undefined}
-    />
+    >
+      {haloGeo && haloMat && <mesh ref={haloRef} name={part.id} geometry={haloGeo} material={haloMat} renderOrder={1} />}
+    </mesh>
   )
 }
 const tmpV = new THREE.Vector3()

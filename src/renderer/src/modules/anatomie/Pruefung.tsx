@@ -4,8 +4,8 @@ import { Float } from '@react-three/drei'
 import { Button, Segmented, cx } from '../../design/ui'
 import { useSettings } from '../../lib/settings'
 import { matchTerm } from '../../lib/text'
-import { SET_INFO, SYSTEMS, acceptedTerms, displayName, structureById, structuresInSet, type Lang, type SetId } from '@/content/anatomie'
-import { AnatomyModel, COLORS, baseColor, useSetModel, type Look } from './three/model'
+import { SET_INFO, SYSTEMS, acceptedTerms, displayName, structureById, targetsInSet, type Lang, type SetId } from '@/content/anatomie'
+import { AnatomyModel, COLORS, baseColor, quietColor, useSetModel, type Look } from './three/model'
 import { Stage } from './three/Stage'
 import { ModeHeader, SetSwitch } from './chrome'
 import { isDeep, logStructureAnswer, shuffle, tone } from './lib'
@@ -28,7 +28,7 @@ export function Pruefung({ set, onBack }: { set: SetId; onBack: () => void }) {
   const [startedAt, setStartedAt] = useState(0)
 
   const start = (): void => {
-    const pool = shuffle(structuresInSet(cfg.set).map((s) => s.id))
+    const pool = shuffle(targetsInSet(cfg.set).map((s) => s.id))
     const list: Task[] = []
     for (let i = 0; list.length < cfg.count && i < pool.length * 3; i++) {
       const id = pool[i % pool.length]
@@ -47,7 +47,7 @@ export function Pruefung({ set, onBack }: { set: SetId; onBack: () => void }) {
 }
 
 function Setup({ cfg, setCfg, onStart, onBack, tolerance }: { cfg: Config; setCfg: (c: Config) => void; onStart: () => void; onBack: () => void; tolerance: number }) {
-  const max = structuresInSet(cfg.set).length
+  const max = targetsInSet(cfg.set).length
   const Row = ({ label, children }: { label: string; children: ReactNode }) => (
     <div className="flex items-center justify-between gap-8 border-t border-white/[0.07] py-4">
       <span className="text-[13px] text-white/55">{label}</span>{children}
@@ -132,13 +132,13 @@ function Exam({ cfg, task, index, total, tol, onAnswer, onBack }: { cfg: Config;
   }
 
   const look = (id: string): Look => {
-    if (task.kind === 'benennen') return id === task.id ? { color: COLORS.highlight, glow: 0.3 } : { color: baseColor(id), opacity: isDeep(task.id) ? 0.22 : 1 }
+    if (task.kind === 'benennen') return id === task.id ? { color: COLORS.highlight, glow: 0.3 } : { color: quietColor(id, cfg.set), opacity: isDeep(task.id) ? 0.22 : 1 }
     return { color: baseColor(id), glow: id === hovered ? 0.7 : 0 }
   }
 
   return (
     <div className="relative h-full bg-black text-white">
-      <Stage className="absolute inset-0">
+      <Stage className="absolute inset-0" minZoom={0.12}>
         <ExamScene set={cfg.set} look={look} focus={task.kind === 'benennen' ? task.id : null}
           onPick={task.kind === 'zeigen' ? (id) => answer(id, id === task.id, true) : undefined} onHover={task.kind === 'zeigen' ? setHovered : undefined} />
       </Stage>

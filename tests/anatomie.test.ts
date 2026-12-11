@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { CATALOG, SET_INFO, structureById, acceptedTerms, type SetId } from '../src/renderer/src/content/anatomie'
+import { CATALOG, SET_INFO, structureById, acceptedTerms, structuresInSet, targetsInSet, isContext, type SetId } from '../src/renderer/src/content/anatomie'
 import { matchTerm } from '../src/renderer/src/lib/text'
 
 const MODELS = join(__dirname, '../src/renderer/public/models')
@@ -98,5 +98,63 @@ describe('Anatomie-Katalog', () => {
     expect(matchTerm('Parietale', acceptedTerms(parietale, 'la'), 0).ok).toBe(true)
     expect(matchTerm('Scheitlbein', acceptedTerms(parietale, 'de'), 1).ok).toBe(true)
     expect(matchTerm('Scheitlbein', acceptedTerms(parietale, 'de'), 0).ok).toBe(false)
+  })
+})
+
+describe('Pulstaststellen', () => {
+  const manifest = JSON.parse(readFileSync(join(MODELS, 'manifest.json'), 'utf8')) as { sets: Record<string, { parts: { id: string; min: number[]; max: number[]; tast?: number[] }[] }> }
+  const parts = manifest.sets.pulse?.parts ?? []
+  const names = glbNodeNames(join(MODELS, 'pulse.glb'))
+
+  it('Set ist gebaut und enthält Arterien beider Körperseiten', () => {
+    expect(parts.length).toBeGreaterThan(20)
+    const sides = new Set(targetsInSet('pulse').map((s) => s.side))
+    expect(sides).toContain('rechts')
+    expect(sides).toContain('links')
+  })
+
+  it('jede Arterie mit Pulstaststelle im GLB hat einen Katalogeintrag mit puls-Feld und einen Tastpunkt', () => {
+    for (const id of names) {
+      const s = structureById(id)!
+      if (isContext('pulse', id)) continue
+      expect(s.system, id).toBe('herz-kreislauf')
+      expect(s.puls, `${id} puls`).toBeDefined()
+      expect(s.puls!.stelle.trim().length, id).toBeGreaterThan(20)
+      expect(s.puls!.technik).toMatch(/Daumen/)
+      expect(s.pflege, id).toMatch(/Pulsdefizit/)
+      const p = parts.find((x) => x.id === id)!
+      expect(p.tast, `${id} Tastpunkt`).toBeDefined()
+      // Tastpunkt liegt im Gefäß (Bounding-Box, 1 mm Toleranz)
+      for (let k = 0; k < 3; k++) {
+        expect(p.tast![k]).toBeGreaterThanOrEqual(p.min[k] - 0.001)
+        expect(p.tast![k]).toBeLessThanOrEqual(p.max[k] + 0.001)
+      }
+    }
+  })
+
+  it('Lernziele sind nur Arterien mit Pulstaststelle – Knochen und verbindende Gefäße nie', () => {
+    const targets = targetsInSet('pulse')
+    expect(targets.length).toBeGreaterThanOrEqual(15)
+    for (const s of targets) {
+      expect(s.system, s.id).toBe('herz-kreislauf')
+      expect(s.puls, s.id).toBeDefined()
+    }
+    const bones = structuresInSet('pulse').filter((s) => s.system === 'skelett')
+    expect(bones.length).toBeGreaterThan(10)
+    for (const b of bones) expect(isContext('pulse', b.id), b.id).toBe(true)
+    // nur Pulstaststellen haben einen Tastpunkt
+    for (const p of parts) expect(!!p.tast, p.id).toBe(!!structureById(p.id)?.puls)
+  })
+
+  it('Carotis-Hinweis folgt ERC 2025 und nennt die Quelle', () => {
+    const carotis = CATALOG.find((s) => s.la === 'Arteria carotis communis')!
+    expect(carotis.puls!.technik).toMatch(/nie beidseits/)
+    expect(carotis.meta.sources.some((x) => x.title.includes('ERC') || x.title.includes('European Resuscitation Council Guidelines 2025'))).toBe(true)
+  })
+
+  it('A. radialis wird mit „Radialis“ und „A. radialis“ akzeptiert', () => {
+    const r = CATALOG.find((s) => s.la === 'Arteria radialis')!
+    for (const t of ['Arteria radialis', 'A. radialis', 'Radialis']) expect(acceptedTerms(r, 'la')).toContain(t)
+    expect(acceptedTerms(r, 'de')).toContain('Speichenarterie')
   })
 })

@@ -11,6 +11,7 @@ export const SYSTEMS: Record<SystemId, { label: string; topic: string }> = {
 
 export const REGIONS: Record<RegionId, string> = {
   kopf: 'Kopf',
+  hals: 'Hals',
   thorax: 'Brustkorb',
   wirbelsaeule: 'Wirbelsäule',
   abdomen: 'Bauchraum',
@@ -47,11 +48,24 @@ export const SET_INFO: Record<SetId, SetInfo> = {
   limbs: {
     id: 'limbs', title: 'Lange Röhrenknochen', subtitle: 'Oberarm, Oberschenkel, Schienbein', system: 'skelett',
     layers: [{ id: 'arm', label: 'Arm' }, { id: 'bein', label: 'Bein' }]
+  },
+  pulse: {
+    id: 'pulse', title: 'Pulstaststellen', subtitle: 'Arterien von Kopf bis Fuß, Skelett zur Orientierung', system: 'herz-kreislauf',
+    layers: [
+      { id: 'puls-kopf', label: 'Tastpulse Kopf & Hals' }, { id: 'puls-arm', label: 'Tastpulse Arm' }, { id: 'puls-bein', label: 'Tastpulse Bein' },
+      { id: 'gefaesse', label: 'Verbindende Arterien' },
+      { id: 'kopf', label: 'Schädel' }, { id: 'wirbelsaeule', label: 'Wirbelsäule' }, { id: 'schultergürtel', label: 'Schultergürtel' },
+      { id: 'arm', label: 'Armskelett' }, { id: 'becken', label: 'Becken' }, { id: 'bein', label: 'Beinskelett' }
+    ],
+    contextLayers: ['gefaesse', 'kopf', 'wirbelsaeule', 'schultergürtel', 'arm', 'becken', 'bein']
   }
 }
 
-export const SET_ORDER: SetId[] = ['skull', 'thorax', 'heart', 'spine', 'abdomen', 'limbs']
+export const SET_ORDER: SetId[] = ['skull', 'thorax', 'heart', 'spine', 'abdomen', 'limbs', 'pulse']
 
 export const isSetId = (s: string | undefined): s is SetId => !!s && (SET_ORDER as string[]).includes(s)
 
 export const MODEL_LICENSE = 'BodyParts3D, © Database Center for Life Science (DBCLS), lizenziert unter CC BY-SA 2.1 JP. Modelle vereinfacht und konvertiert.'
+
+/** Ist eine Ebene in diesem Set nur Orientierung (kein Lernziel)? */
+export const isContextLayer = (set: SetId, layer: string): boolean => !!SET_INFO[set].contextLayers?.includes(layer)

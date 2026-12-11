@@ -2,7 +2,8 @@ import { Suspense, useMemo, useRef, type MutableRefObject } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { SetId } from '@/content/anatomie'
-import { AnatomyModel, COLORS, baseColor, useSetModel, type SetModel } from './model'
+import { AnatomyModel, COLORS, baseColor, isVesselSet, quietColor, toScene, useSetModel, type SetModel } from './model'
+import { TastRings } from './TastRings'
 import { Lights, floorTexture } from './Stage'
 import { isDeep } from '../lib'
 
@@ -26,7 +27,7 @@ export function Carousel({ set, track, pos, state, className }: Props) {
   return (
     <div className={className}>
       <Canvas dpr={[1, 2]} camera={{ position: [0, 0.25, 7.6], fov: 26, near: 0.1, far: 60 }}
-        onCreated={({ gl, camera }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; camera.lookAt(0, -0.05, 0) }}>
+        onCreated={({ gl, camera }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.localClippingEnabled = true; camera.lookAt(0, -0.05, 0) }}>
         <color attach="background" args={['#000000']} />
         <Lights />
         <Suspense fallback={null}>
@@ -67,8 +68,27 @@ function layout(d: number): { x: number; s: number } {
   return { x: 0, s: 1 }
 }
 
+/** Vergrößerung auf die Region der Zielstruktur in Sets mit dünnen Gefäßen (Pulstaststellen) */
+const VESSEL_ZOOM = 3.1
+
+/**
+ * Blickrichtung für Gefäße: grundsätzlich von vorn, leicht zur Körperseite der Arterie gedreht.
+ * Ausnahmen aus der Lage: A. poplitea liegt in der Kniekehle (Ansicht von hinten), A. tibialis posterior hinter dem
+ * Innenknöchel (Ansicht von innen).
+ */
+function vesselFacing(model: SetModel, id: string): { yaw: number; tilt: number } {
+  const p = model.byId.get(id)
+  const s = p?.structure
+  const right = (p?.centroid.x ?? 0) < model.center.x - 0.01
+  const left = (p?.centroid.x ?? 0) > model.center.x + 0.01
+  if (s?.la === 'Arteria poplitea') return { yaw: Math.PI + (right ? -0.3 : 0.3), tilt: 0.05 }
+  if (s?.la === 'Arteria tibialis posterior') return { yaw: right ? -1.15 : 1.15, tilt: 0.15 }
+  return { yaw: right ? 0.38 : left ? -0.38 : 0, tilt: 0.08 }
+}
+
 /** Drehwinkel, damit die Zielstruktur zur Kamera zeigt (+ leichte Neigung bei kranialen Strukturen) */
 function facing(model: SetModel, id: string): { yaw: number; tilt: number } {
+  if (isVesselSet(model.set)) return vesselFacing(model, id)
   const p = model.byId.get(id)
   if (!p || isDeep(id)) return { yaw: -0.65, tilt: 0.1 }
   const d = p.centroid.clone().sub(model.center)
@@ -83,7 +103,15 @@ function Item({ index, id, model, shown, time, current, state }: { index: number
   const outer = useRef<THREE.Group>(null)
   const spin = useRef<THREE.Group>(null)
   const face = useMemo(() => facing(model, id), [model, id])
+  // Gefäß-Sets: Modell so verschieben/vergrößern, dass die Zielarterie in der Mitte steht
+  const zoom = isVesselSet(model.set) ? VESSEL_ZOOM : 1
+  const shift = useMemo(() => {
+    const p = model.byId.get(id)
+    return zoom === 1 || !p ? new THREE.Vector3() : toScene(model, p.centroid).multiplyScalar(-zoom)
+  }, [model, id, zoom])
   const phase = useMemo(() => index * 1.7, [index])
+  // Ausschnitt (Weltkoordinaten) um das vergrößerte Modell, damit es nicht in die Nachbarn ragt
+  const clip = useMemo(() => (zoom > 1 ? [0, 1, 2, 3].map(() => new THREE.Plane()) : null), [zoom])
   useFrame((_, dt) => {
     const d = index - shown.current
     const { x, s } = layout(d)
@@ -91,6 +119,13 @@ function Item({ index, id, model, shown, time, current, state }: { index: number
     if (g) {
       g.position.set(x, Math.sin(time.current * 0.9 + phase) * 0.045 + (1 - Math.min(1, Math.abs(d))) * 0.05, -Math.min(2, Math.abs(d)) * 0.9)
       g.scale.setScalar(s)
+      if (clip) {
+        const w = 1.55 * s, h = 1.3 * s
+        clip[0].set(new THREE.Vector3(1, 0, 0), -(g.position.x - w))
+        clip[1].set(new THREE.Vector3(-1, 0, 0), g.position.x + w)
+        clip[2].set(new THREE.Vector3(0, 1, 0), -(g.position.y - h))
+        clip[3].set(new THREE.Vector3(0, -1, 0), g.position.y + h)
+      }
     }
     const r = spin.current
     if (r) {
@@ -111,13 +146,16 @@ function Item({ index, id, model, shown, time, current, state }: { index: number
     if (!current) {
       return { color: target ? '#7a2626' : dim(baseColor(pid)), opacity: 1 }
     }
-    if (target) return { color: state === 'correct' ? COLORS.ok : COLORS.highlight, glow: 0.35 }
-    return { color: baseColor(pid), opacity: deep ? 0.22 : 1 }
+    if (target) return { color: state === 'correct' ? COLORS.ok : COLORS.highlight, glow: 0.35, halo: zoom > 1 ? 0.6 : undefined }
+    return { color: zoom > 1 ? quietColor(pid, model.set) : baseColor(pid), opacity: deep ? 0.22 : 1 }
   }
   return (
     <group ref={outer}>
       <group ref={spin} rotation={[face.tilt, face.yaw - 0.4, 0]}>
-        <AnatomyModel model={model} look={look} />
+        <group position={shift} scale={zoom}>
+          <AnatomyModel model={model} look={look} clipPlanes={clip} />
+          {current && zoom > 1 && <TastRings model={model} ids={[id]} size={1} strong={id} />}
+        </group>
       </group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.22, 0]} renderOrder={-1}>
         <planeGeometry args={[3.8, 1.5]} />

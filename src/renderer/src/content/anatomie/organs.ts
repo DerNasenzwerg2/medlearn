@@ -149,7 +149,7 @@ export const ORGANS: Structure[] = [
     meta: meta()
   },
   {
-    id: OR.aortaAsc, sets: ['heart'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
+    id: OR.aortaAsc, sets: ['heart', 'pulse'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
     de: 'Aufsteigende Aorta', la: 'Aorta ascendens', en: 'ascending aorta',
     synonyms: { de: ['Aorta ascendens', 'aufsteigende Hauptschlagader'], la: ['Pars ascendens aortae'] },
     lage: 'Erster Abschnitt der Aorta; entspringt aus der linken Kammer (hinter der Aortenklappe) und steigt im Herzbeutel nach oben.',
@@ -161,7 +161,7 @@ export const ORGANS: Structure[] = [
     meta: meta()
   },
   {
-    id: OR.aortenbogen, sets: ['heart'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
+    id: OR.aortenbogen, sets: ['heart', 'pulse'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
     de: 'Aortenbogen', la: 'Arcus aortae', en: 'arch of aorta',
     synonyms: { de: [], la: [] },
     lage: 'Bogen der Aorta über dem linken Hauptbronchus, nach hinten links zur Wirbelsäule.',
@@ -173,7 +173,7 @@ export const ORGANS: Structure[] = [
     meta: meta()
   },
   {
-    id: OR.aortaDesc, sets: ['heart'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
+    id: OR.aortaDesc, sets: ['heart', 'pulse'], layer: 'gefaesse', system: 'herz-kreislauf', region: 'thorax',
     de: 'Absteigende Aorta', la: 'Aorta descendens', en: 'descending aorta',
     synonyms: { de: ['Aorta descendens', 'absteigende Hauptschlagader'], la: ['Pars descendens aortae'] },
     lage: 'Verläuft links neben der Wirbelsäule abwärts: als Brustaorta im hinteren Mediastinum, nach Durchtritt durch das Zwerchfell als Bauchaorta.',
@@ -307,7 +307,7 @@ export const ORGANS: Structure[] = [
 
   /* ---------- lange Röhrenknochen ---------- */
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? OR.humerusR : OR.humerusL, sets: ['limbs'], layer: 'arm', system: 'skelett', region: 'obere-extremitaet', side,
+    id: side === 'rechts' ? OR.humerusR : OR.humerusL, sets: ['limbs', 'pulse'], layer: 'arm', system: 'skelett', region: 'obere-extremitaet', side,
     de: 'Oberarmknochen', la: 'Humerus', en: `${side === 'rechts' ? 'right' : 'left'} humerus`,
     synonyms: { de: [], la: [] },
     lage: 'Röhrenknochen des Oberarms zwischen Schultergelenk und Ellenbogengelenk.',
@@ -320,7 +320,7 @@ export const ORGANS: Structure[] = [
     meta: meta('dnqpSturz')
   })),
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? OR.femurR : OR.femurL, sets: ['limbs'], layer: 'bein', system: 'skelett', region: 'untere-extremitaet', side,
+    id: side === 'rechts' ? OR.femurR : OR.femurL, sets: ['limbs', 'pulse'], layer: 'bein', system: 'skelett', region: 'untere-extremitaet', side,
     de: 'Oberschenkelknochen', la: 'Femur', en: `${side === 'rechts' ? 'right' : 'left'} femur`,
     synonyms: { de: [], la: ['Os femoris'] },
     lage: 'Längster und kräftigster Knochen des Körpers zwischen Hüftgelenk und Kniegelenk; Kopf, Hals, großer und kleiner Rollhügel (Trochanter major/minor), Schaft und Kondylen.',
@@ -333,7 +333,7 @@ export const ORGANS: Structure[] = [
     meta: meta('dnqpSturz', 'dnqpDekubitus')
   })),
   ...(['rechts', 'links'] as const).map((side): Structure => ({
-    id: side === 'rechts' ? OR.tibiaR : OR.tibiaL, sets: ['limbs'], layer: 'bein', system: 'skelett', region: 'untere-extremitaet', side,
+    id: side === 'rechts' ? OR.tibiaR : OR.tibiaL, sets: ['limbs', 'pulse'], layer: 'bein', system: 'skelett', region: 'untere-extremitaet', side,
     de: 'Schienbein', la: 'Tibia', en: `${side === 'rechts' ? 'right' : 'left'} tibia`,
     synonyms: { de: ['Schienbeinknochen'], la: [] },
     lage: 'Kräftiger, innen (medial) gelegener Knochen des Unterschenkels; die Vorderkante liegt direkt unter der Haut. Am unteren Ende bildet der Innenknöchel (Malleolus medialis) einen Teil des oberen Sprunggelenks.',

@@ -1,11 +1,11 @@
 import type { ContentMeta } from '@shared/content'
 
 /** GLB-Sets unter public/models/<set>.glb (erzeugt von scripts/build-models.mjs) */
-export type SetId = 'skull' | 'thorax' | 'heart' | 'spine' | 'abdomen' | 'limbs'
+export type SetId = 'skull' | 'thorax' | 'heart' | 'spine' | 'abdomen' | 'limbs' | 'pulse'
 
 export type SystemId = 'skelett' | 'atmung' | 'herz-kreislauf' | 'verdauung' | 'harnsystem' | 'lymphsystem'
 
-export type RegionId = 'kopf' | 'thorax' | 'wirbelsaeule' | 'abdomen' | 'becken' | 'obere-extremitaet' | 'untere-extremitaet'
+export type RegionId = 'kopf' | 'hals' | 'thorax' | 'wirbelsaeule' | 'abdomen' | 'becken' | 'obere-extremitaet' | 'untere-extremitaet'
 
 export type Side = 'rechts' | 'links'
 
@@ -36,7 +36,18 @@ export interface Structure {
   krankheitsbilder?: string[]
   /** kurze, gesicherte Wortherkunft */
   herkunft?: string
+  /** Pulstaststelle (nur Arterien, an denen der Puls getastet wird) */
+  puls?: PulsInfo
   meta: ContentMeta
+}
+
+export interface PulsInfo {
+  /** wo genau getastet wird (Landmarke) */
+  stelle: string
+  /** wie getastet wird */
+  technik: string
+  /** klinische bzw. pflegerische Bedeutung dieser Taststelle */
+  hinweis?: string
 }
 
 export interface LayerInfo { id: string; label: string }
@@ -47,4 +58,6 @@ export interface SetInfo {
   subtitle: string
   system: SystemId
   layers: LayerInfo[]
+  /** Ebenen, die in diesem Set nur der Orientierung dienen (z. B. Knochen bei den Pulstaststellen): keine Lernziele */
+  contextLayers?: string[]
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Eye, EyeOff, Focus, Volume2, X } from 'lucide-react'
+import { Eye, EyeOff, Focus, HeartPulse, Volume2, X } from 'lucide-react'
 import { SourceNote, cx } from '../../design/ui'
 import { REGIONS, SYSTEMS, structureById, displayName, type Structure } from '@/content/anatomie'
 import { useSettings } from '../../lib/settings'
@@ -46,6 +46,16 @@ export function StructurePanel({ s, onClose, onSelect, onIsolate, onHide, isolat
         {s.herkunft && <Field label="Wortherkunft"><span className="italic text-white/65">{s.herkunft}</span></Field>}
         <Field label="Lage">{s.lage}</Field>
         <Field label="Funktion">{s.funktion}</Field>
+        {s.puls && (
+          <div className="rounded-xl border border-[#ff4d4d]/20 bg-[#ff4d4d]/[0.05] px-4 py-3.5">
+            <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.16em] text-[#ff8a80]"><HeartPulse size={12} />Pulstaststelle</div>
+            <div className="space-y-2.5">
+              <div><span className="text-white/45">Wo: </span>{s.puls.stelle}</div>
+              <div><span className="text-white/45">Wie: </span>{s.puls.technik}</div>
+              {s.puls.hinweis && <div><span className="text-white/45">Bedeutung: </span>{s.puls.hinweis}</div>}
+            </div>
+          </div>
+        )}
         {s.klinik && <Field label="Klinische Relevanz">{s.klinik}</Field>}
         {s.pflege && <Field label="Pflegerische Relevanz">{s.pflege}</Field>}
         {s.krankheitsbilder && s.krankheitsbilder.length > 0 && (

@@ -5,7 +5,7 @@ import { Float } from '@react-three/drei'
 import type * as THREE from 'three'
 import { ArrowUpRight } from 'lucide-react'
 import { Page, PageHeader, StatusBadge, cx } from '../../design/ui'
-import { SET_INFO, SYSTEMS, MODEL_LICENSE, structuresInSet, type SetId } from '@/content/anatomie'
+import { SET_INFO, SYSTEMS, MODEL_LICENSE, targetsInSet, type SetId } from '@/content/anatomie'
 import { AVAILABLE_SETS, AnatomyModel, baseColor, useSetModel } from './three/model'
 import { Stage } from './three/Stage'
 import { MODES, type Go } from './lib'
@@ -42,7 +42,7 @@ export function Overview({ set, onSet, go }: { set: SetId; onSet: (s: SetId) => 
                     <span className={cx('block text-[14px] font-medium', s === set ? 'text-fg' : 'text-muted group-hover:text-fg')}>{SET_INFO[s].title}</span>
                     <span className="block text-[11.5px] text-faint">{SYSTEMS[SET_INFO[s].system].label}</span>
                   </span>
-                  <span className="num text-[11px] text-faint">{structuresInSet(s).length}</span>
+                  <span className="num text-[11px] text-faint">{targetsInSet(s).length}</span>
                 </button>
               ))}
             </div>

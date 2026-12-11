@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Float } from '@react-three/drei'
 import { Button, cx } from '../../design/ui'
-import { displayName, structureById, structuresInSet, type SetId } from '@/content/anatomie'
-import { AnatomyModel, COLORS, baseColor, useSetModel, type Look } from './three/model'
+import { displayName, structureById, targetsInSet, type SetId } from '@/content/anatomie'
+import { AnatomyModel, COLORS, baseColor, isVesselSet, useSetModel, type Look } from './three/model'
 import { Stage } from './three/Stage'
 import { ModeHeader, SetSwitch } from './chrome'
 import { logStructureAnswer, shuffle, tone } from './lib'
@@ -14,7 +14,7 @@ const ROUND = 10
 interface Answer { id: string; clicked: string; ok: boolean }
 
 export function Identifizieren({ set, onSet, onBack }: { set: SetId; onSet: (s: SetId) => void; onBack: () => void }) {
-  const [items, setItems] = useState(() => shuffle(structuresInSet(set).map((s) => s.id)).slice(0, ROUND))
+  const [items, setItems] = useState(() => shuffle(targetsInSet(set).map((s) => s.id)).slice(0, ROUND))
   const [idx, setIdx] = useState(0)
   const [clicked, setClicked] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -22,7 +22,7 @@ export function Identifizieren({ set, onSet, onBack }: { set: SetId; onSet: (s: 
   const [hiddenLayers, setHiddenLayers] = useState<Set<string>>(new Set())
 
   const restart = (ids?: string[]): void => {
-    setItems(ids ?? shuffle(structuresInSet(set).map((s) => s.id)).slice(0, ROUND)); setIdx(0); setClicked(null); setAnswers([]); setHiddenLayers(new Set())
+    setItems(ids ?? shuffle(targetsInSet(set).map((s) => s.id)).slice(0, ROUND)); setIdx(0); setClicked(null); setAnswers([]); setHiddenLayers(new Set())
   }
   useEffect(() => restart(), [set]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -142,7 +142,7 @@ function Scene({ set, look, onPick, onHover }: { set: SetId; look: (id: string) 
   const model = useSetModel(set)
   return (
     <Float speed={1} rotationIntensity={0.05} floatIntensity={0.25} floatingRange={[-0.02, 0.02]}>
-      <group position={[0, -0.12, 0]}>
+      <group position={[0, isVesselSet(set) ? -0.2 : -0.12, 0]}>
         <AnatomyModel model={model} look={look} interactive onPick={onPick} onHover={onHover} />
       </group>
     </Float>
