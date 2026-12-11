@@ -24,7 +24,7 @@ jobs:
       - name: App bauen
         run: npx electron-vite build
       - name: Smoke-Test unter Windows (App starten, Screenshots, Konsolenfehler)
-        run: node scripts/shot.mjs shots dashboard+click=Loslegen anatomie "anatomie+click=Schreiben" "anatomie?mode=atlas&set=pulse" kommunikation physiologie "physiologie?view=herzzyklus" pflegewissenschaft massnahmen pharmakologie notfall "notfall?view=faelle&fall=stemi-inferior" karteikarten statistik einstellungen
+        run: node scripts/shot.mjs shots dashboard+click=Loslegen anatomie "anatomie+click=Schreiben" "anatomie?mode=atlas&set=pulse" kommunikation physiologie "physiologie?view=herzzyklus" pflegewissenschaft massnahmen pharmakologie krankheitslehre pruefung bibliothek notizen faelle notfall "notfall?view=faelle&fall=stemi-inferior" karteikarten statistik einstellungen
       - name: Setup.exe und portable EXE erstellen
         run: npx electron-builder --win nsis portable --x64 --publish never
       - uses: actions/upload-artifact@v4

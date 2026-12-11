@@ -1,0 +1,12 @@
+// Inhalte des Moduls „Prüfungssimulation“
+export * from './quellen'
+export * from './kompetenz'
+export * from './operatoren'
+export * from './typen'
+export * from './bewertung'
+export { FREITEXT_AUFGABEN } from './aufgaben'
+export * from './muendlich'
+export * from './praktisch'
+export * from './pool'
+export * from './generator'
+export * from './historie'

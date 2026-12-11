@@ -105,7 +105,7 @@ export default function Dashboard() {
 
         {/* Schnellzugriff */}
         <QuickTile className="col-span-4 max-xl:col-span-6" icon={<Keyboard size={18} />} title="Anatomie schreiben" text="Schädelknochen benennen – Deutsch oder Latein." onClick={() => go('anatomie', { mode: 'schreiben', set: 'skull' })} accent />
-        <QuickTile className="col-span-4 max-xl:col-span-6" icon={<Bone size={18} />} title="3D-Atlas" text="107 Strukturen frei drehen, isolieren und erkunden." onClick={() => go('anatomie', { mode: 'atlas' })} />
+        <QuickTile className="col-span-4 max-xl:col-span-6" icon={<Bone size={18} />} title="3D-Atlas" text={`${CATALOG.length} Strukturen frei drehen, isolieren und erkunden.`} onClick={() => go('anatomie', { mode: 'atlas' })} />
         <QuickTile className="col-span-4 max-xl:col-span-12" icon={<Stethoscope size={18} />} title="Schockraum-Fälle" text="6 Notfälle mit EKG-Befundung, Monitor und Debriefing." onClick={() => go('notfall', { view: 'faelle' })} />
 
         {/* Wissensübersicht */}

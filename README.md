@@ -4,17 +4,28 @@ Interaktive Lernsoftware für die Pflegeausbildung (Pflegefachfrau/-mann, Pflege
 
 > MedLearn ist eine Lernsoftware und **kein Medizinprodukt** und kein klinisches Entscheidungsunterstützungssystem. Inhalte ohne fachliche Prüfung sind in der App als **Entwurf** gekennzeichnet.
 
-## Stand: Release 0.1 (Phase 1)
+## Stand: Release 0.2
 
-| Bereich | Status |
+Alle 16 Bereiche der Navigation sind umgesetzt. Sämtliche Lerninhalte tragen Quellen, Aktualitätsstand und den Prüfstatus **Entwurf**, bis eine Fachperson sie freigibt.
+
+| Bereich | Umfang |
 |---|---|
-| Übersicht (Dashboard) | fertig: Tagesziel, Lernserie, Fortschritt, fällige Wiederholungen, Wissensübersicht, Tagesfrage, Wochenstatistik, Wissenslücken, Empfehlungen, Prüfungs-Countdown |
-| Anatomie | fertig: 3D-Atlas (107 Strukturen aus BodyParts3D, 6 Sets) + Modi Entdecken, Schreiben, Identifizieren, Beschriften, Prüfung |
-| Kommunikation | fertig: Vier-Seiten-/Vier-Ohren-Modell, Gesprächssimulator (6 Szenarien), Watzlawick, ISBAR-Trainer, 14 Wissenskarten |
-| Karteikarten | fertig: FSRS-Wiederholung, eigene Karten (Frage/Antwort, Lückentext, Bild, Anatomie), 4 vorgefertigte Sätze (82 Karten), Import/Export |
-| Lernstatistik | fertig: Lernzeit, Trefferquote, Wissensentwicklung, Heatmap, Kalender, Fachbereiche, Stärken/Schwächen, Level & Erfolge |
-| Einstellungen | fertig: Profil, Hell/Dunkel, Lernziel, Prüfungsdatum, Rechtschreibtoleranz, Sicherung/Wiederherstellung |
-| Physiologie, Krankheitslehre, Pflegewissenschaft, Pharmakologie, Notfallmedizin, Pflegerische Maßnahmen, Fallbeispiele, Prüfungssimulation, Lernbibliothek, Notizen | geplant – in der App als „in Entwicklung“ gekennzeichnet |
+| Übersicht | Tagesziel, Lernserie, Fortschritt, fällige Wiederholungen, Wissensübersicht, Tagesfrage, Wochenstatistik, Wissenslücken, Empfehlungen, Prüfungs-Countdown |
+| Anatomie | 3D-Atlas (BodyParts3D) mit 7 Sets inkl. Pulstaststellen; Modi Entdecken, Schreiben, Identifizieren, Beschriften, Prüfung |
+| Physiologie | 14 animierte Einheiten (u. a. Herzzyklus mit Herz, EKG und Wiggers-Diagramm), pausier-/verlangsambar, 60 Fragen |
+| Krankheitslehre | 37 Krankheitsbilder in 14 Fachbereichen, 13-Punkte-Struktur, 3D-Bezug, 128 Fragen |
+| Pharmakologie | 61 Wirkstoffe, Quiz, Wirkstoffzuordnung, Einheiten, fiktive Rechenaufgaben, 6-R-Regel |
+| Pflegewissenschaft | Pflegeprozess, Pflegetheorien, SIS, AEDL/ABEDL/ATL, Pflegeplanungs-Trainer, Recht & Berufskunde |
+| Kommunikation | Vier-Seiten-/Vier-Ohren-Modell, Gesprächssimulator, Watzlawick, ISBAR, Wissenskarten |
+| Pflegerische Maßnahmen | 20 Themen, Handlungsabläufe ordnen, DNQP-Expertenstandards (Themen), Braden, Händehygiene |
+| Notfallmedizin | EKG-Engine, Patientenmonitor, EKG-Trainer, Schemata (xABCDE, GCS, NEWS2, BLS), 6 Schockraum-Fälle |
+| Klinische Fallbeispiele | 7 Stationsfälle (Normal-, Intensiv-, chirurgische Station, Psychiatrie, Pädiatrie, ambulant, Altenpflege) |
+| Karteikarten | FSRS, eigene Karten (Lückentext, Bild, Anatomie), vorgefertigte Sätze, Import/Export |
+| Prüfungssimulation | Kompetenzbereiche I–V (PflAPrV), schriftlich/mündlich/praktisch, Operatoren, Erwartungshorizonte |
+| Lernbibliothek | Lokaler Import von PDF, Bildern, Texten; PDF-Viewer mit Suche, Verknüpfung mit Modulen |
+| Persönliche Notizen | Markdown-Notizen mit Verknüpfungen, Notiz → Karteikarte |
+| Lernstatistik | Lernzeit, Trefferquote, Wissensentwicklung, Heatmap, Kalender, Level & Erfolge |
+| Einstellungen | Profil, Hell/Dunkel, Lernziel, Prüfungsdatum, Toleranz, Sicherung |
 
 ## Installation (Windows 10/11)
 

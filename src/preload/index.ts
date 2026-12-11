@@ -14,6 +14,12 @@ const api: MedLearnApi = {
     list: inv('cards:list') as never, upsert: inv('cards:upsert') as never, upsertMany: inv('cards:upsertMany') as never,
     remove: inv('cards:remove') as never, review: inv('cards:review') as never
   },
+  library: {
+    list: inv('library:list') as never, import: inv('library:import') as never, read: inv('library:read') as never,
+    update: inv('library:update') as never, markOpened: inv('library:markOpened') as never, remove: inv('library:remove') as never,
+    exportFiles: inv('library:exportFiles') as never, openFolder: inv('library:openFolder') as never
+  },
+  notes: { list: inv('notes:list') as never, upsert: inv('notes:upsert') as never, remove: inv('notes:remove') as never },
   data: {
     exportAll: inv('data:exportAll') as never, importAll: inv('data:importAll') as never,
     exportDeck: inv('data:exportDeck') as never, importDeck: inv('data:importDeck') as never

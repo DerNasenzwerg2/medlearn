@@ -63,6 +63,67 @@ export interface DeckFile { format: 'medlearn-deck'; version: 1; deck: Deck; car
 
 export interface ExportFile { format: 'medlearn-export'; version: 1; exportedAt: string; tables: Record<string, unknown[]> }
 
+/** Verknüpfung einer Notiz bzw. eines Dokuments mit Lerninhalten. */
+export interface ContentLink {
+  module: ModuleId
+  /** optionales Thema (Freitext oder Topic, z. B. "anatomie.skelett") */
+  topic?: string | null
+  /** optionale Anatomie-Struktur (FMA-ID aus dem Katalog) */
+  structureId?: string | null
+  /** optionales Bibliotheksdokument (nur bei Notizen) */
+  docId?: string | null
+}
+
+export type LibraryKind = 'pdf' | 'image' | 'text'
+
+/** Metadaten eines lokal importierten Dokuments (Datei liegt in userData/library/). */
+export interface LibraryDoc {
+  id: string
+  title: string
+  kind: LibraryKind
+  mime: string
+  /** ursprünglicher (bereinigter) Dateiname */
+  originalName: string
+  size: number
+  sha256: string
+  /** Seitenzahl (PDF), wenn ermittelbar */
+  pages: number | null
+  category: string
+  tags: string[]
+  links: ContentLink[]
+  favorite: boolean
+  lastOpened: number | null
+  /** Lesefortschritt: zuletzt angezeigte Seite (PDF) */
+  progressPage: number | null
+  createdAt: number
+  updatedAt: number
+  /** Datei fehlt im Bibliotheksordner (z. B. nach Import einer Sicherung auf einem anderen Rechner) */
+  missing?: boolean
+}
+
+export type LibraryPatch = Partial<Pick<LibraryDoc, 'title' | 'category' | 'tags' | 'links' | 'favorite' | 'progressPage' | 'pages'>>
+
+export interface LibraryImportResult {
+  added: LibraryDoc[]
+  /** gleiche Datei (Hash) bereits vorhanden */
+  duplicates: { name: string; title: string; id: string }[]
+  /** fehlende Datei eines vorhandenen Eintrags wiederhergestellt */
+  restored: LibraryDoc[]
+  errors: { name: string; message: string }[]
+}
+
+export interface Note {
+  id: string
+  title: string
+  /** einfaches Markdown */
+  body: string
+  tags: string[]
+  links: ContentLink[]
+  pinned: boolean
+  createdAt: number
+  updatedAt: number
+}
+
 export interface AppInfo { version: string; platform: string; userData: string; electron: string }
 
 export interface MedLearnApi {
@@ -78,6 +139,22 @@ export interface MedLearnApi {
     remove(id: string): Promise<void>
     review(entry: ReviewLogEntry, updated: Card): Promise<void>
   }
+  library: {
+    list(): Promise<LibraryDoc[]>
+    /** Dateidialog im Main-Prozess; Dateien werden nach userData/library/ kopiert */
+    import(): Promise<LibraryImportResult | null>
+    /** Dateiinhalt per Dokument-ID (keine Pfade aus dem Renderer) */
+    read(id: string): Promise<ArrayBuffer>
+    update(id: string, patch: LibraryPatch): Promise<LibraryDoc>
+    markOpened(id: string): Promise<void>
+    /** löscht Eintrag und Dateikopie */
+    remove(id: string): Promise<void>
+    /** kopiert alle Dateien in einen gewählten Ordner (Sicherung) */
+    exportFiles(): Promise<{ ok: boolean; count?: number; path?: string }>
+    /** öffnet den Bibliotheksordner im Dateimanager */
+    openFolder(): Promise<void>
+  }
+  notes: { list(): Promise<Note[]>; upsert(n: Note): Promise<Note>; remove(id: string): Promise<void> }
   data: { exportAll(): Promise<{ ok: boolean; path?: string }>; importAll(): Promise<{ ok: boolean; message: string }>; exportDeck(deckId: string): Promise<{ ok: boolean; path?: string }>; importDeck(): Promise<{ ok: boolean; message: string }> }
 }
 

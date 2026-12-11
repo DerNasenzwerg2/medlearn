@@ -1,11 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
 import { join } from 'node:path'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { Store } from './db'
+import { ID_RE, LIBRARY_EXTENSIONS, exportFiles, importFiles, listDocs, readDocFile, removeDoc } from './library'
 import type { ActivityEvent, Card, Deck, ReviewLogEntry } from '../shared/api'
 
 let store: Store
 let win: BrowserWindow | null = null
+let libraryDir = ''
 
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
 
@@ -78,6 +80,34 @@ function registerIpc(): void {
   handle('cards:remove', (id: unknown) => store.removeCard(str(id)))
   handle('cards:review', (entry: ReviewLogEntry, updated: Card) => store.review(entry, updated))
 
+  // ---------- Lernbibliothek: Dateien nur per ID, Pfade bildet und prüft ausschließlich der Main-Prozess ----------
+  const docId = (v: unknown): string => { const id = str(v, 64); if (!ID_RE.test(id)) throw new Error('Ungültige Dokument-ID'); return id }
+  handle('library:list', () => listDocs(store, libraryDir))
+  handle('library:import', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Dokumente in die Lernbibliothek importieren', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'PDF, Bilder, Text', extensions: [...LIBRARY_EXTENSIONS] }]
+    })
+    if (r.canceled || !r.filePaths.length) return null
+    return importFiles(store, libraryDir, r.filePaths.slice(0, 200))
+  })
+  handle('library:read', (id: unknown) => readDocFile(store, libraryDir, docId(id)))
+  handle('library:update', (id: unknown, patch: unknown) => store.updateLibraryDoc(docId(id), patch))
+  handle('library:markOpened', (id: unknown) => store.markLibraryOpened(docId(id)))
+  handle('library:remove', (id: unknown) => removeDoc(store, libraryDir, docId(id)))
+  handle('library:exportFiles', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Ordner für die Sicherung der Bibliotheksdateien wählen', properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return { ok: false }
+    const count = await exportFiles(store, libraryDir, r.filePaths[0])
+    return { ok: true, count, path: r.filePaths[0] }
+  })
+  handle('library:openFolder', async () => { await mkdir(libraryDir, { recursive: true }); await shell.openPath(libraryDir) })
+
+  // ---------- Persönliche Notizen ----------
+  handle('notes:list', () => store.listNotes())
+  handle('notes:upsert', (n: unknown) => store.upsertNote(n))
+  handle('notes:remove', (id: unknown) => store.removeNote(str(id, 64)))
+
   const jsonFilter = [{ name: 'MedLearn-Daten', extensions: ['json'] }]
   handle('data:exportAll', async () => {
     const r = await dialog.showSaveDialog(win!, { title: 'Lernfortschritt exportieren', defaultPath: `medlearn-sicherung-${new Date().toISOString().slice(0, 10)}.json`, filters: jsonFilter })
@@ -122,6 +152,12 @@ app.commandLine.appendSwitch('lang', 'de-DE')
 
 app.whenReady().then(() => {
   store = new Store(join(app.getPath('userData'), 'medlearn.db'))
+  libraryDir = join(app.getPath('userData'), 'library')
+  // Testhaken nur für automatisierte UI-Tests aus dem Quellbaum (nie in der installierten App):
+  // Dateidialoge lassen sich per Playwright nicht bedienen, daher Import direkt über den Main-Prozess.
+  if (process.env.MEDLEARN_TEST === '1' && !app.isPackaged) {
+    ;(globalThis as Record<string, unknown>).__medlearnTest = { importLibraryFiles: (paths: string[]) => importFiles(store, libraryDir, paths) }
+  }
   const theme = store.getSettings().theme
   nativeTheme.themeSource = theme === 'light' ? 'light' : 'dark'
 

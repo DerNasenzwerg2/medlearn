@@ -1,6 +1,6 @@
 # MedLearn – Architektur
 
-Stand: Phase 1 (erster Release). Dieses Dokument ist die verbindliche Grundlage für alle Module.
+Stand: Release 0.2. Dieses Dokument ist die verbindliche Grundlage für alle Module.
 
 ## 1. Überblick
 
@@ -32,6 +32,8 @@ Warum `node:sqlite` statt `better-sqlite3`: Electron 45 bringt SQLite 3.54 berei
 | `activity` | jedes Lernereignis: Antwort (richtig/falsch), Kartenwiederholung, Lernzeit; mit `module`, `topic`, `item_id` |
 | `decks`, `cards` | Karteikarten inkl. serialisiertem FSRS-Zustand und Fälligkeit |
 | `review_log` | FSRS-Wiederholungsprotokoll |
+| `library_docs` | Lernbibliothek: Metadaten importierter Dateien (Dateien selbst in `userData/library/`) |
+| `notes` | Persönliche Notizen mit Verknüpfungen |
 
 Migrationen über `PRAGMA user_version` in `src/main/db.ts`. Export/Import als JSON (gesamter Fortschritt oder einzelner Kartensatz), Import transaktional.
 

@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { ActivityEvent, Card, Deck, DeckFile, ReviewLogEntry, StatsSummary, ItemStat, ExportFile } from '../shared/api'
+import type { ActivityEvent, Card, Deck, DeckFile, ReviewLogEntry, StatsSummary, ItemStat, ExportFile, LibraryDoc, LibraryPatch, Note, ContentLink, ModuleId } from '../shared/api'
 
 /**
  * Lokale SQLite-Datenbank (node:sqlite, in Electron eingebaut – keine nativen Zusatzmodule).
@@ -44,6 +44,29 @@ export class Store {
         PRAGMA user_version = 1;
       `)
     }
+    if (v < 2) {
+      // v2: Lernbibliothek (Metadaten; Dateien liegen in userData/library/) und persönliche Notizen
+      this.tx(() => this.db.exec(`
+        CREATE TABLE library_docs (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, original_name TEXT NOT NULL,
+          size INTEGER NOT NULL, sha256 TEXT NOT NULL UNIQUE, pages INTEGER, category TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '[]', links TEXT NOT NULL DEFAULT '[]', favorite INTEGER NOT NULL DEFAULT 0,
+          last_opened INTEGER, progress_page INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE notes (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '[]', links TEXT NOT NULL DEFAULT '[]', pinned INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX notes_updated ON notes(updated_at);
+        PRAGMA user_version = 2;
+      `))
+    }
+  }
+
+  /** Aktuelle Schemaversion (PRAGMA user_version) */
+  get schemaVersion(): number {
+    return (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
   }
 
   // ---------- Einstellungen ----------
@@ -135,8 +158,60 @@ export class Store {
     })
   }
 
+  // ---------- Lernbibliothek (nur Metadaten; Dateien verwaltet src/main/library.ts) ----------
+  listLibraryDocs(): LibraryDoc[] {
+    return (this.db.prepare('SELECT * FROM library_docs ORDER BY created_at DESC').all() as Record<string, unknown>[]).map(rowToDoc)
+  }
+  getLibraryDoc(id: string): LibraryDoc | null {
+    const r = this.db.prepare('SELECT * FROM library_docs WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    return r ? rowToDoc(r) : null
+  }
+  libraryByHash(sha256: string): LibraryDoc | null {
+    const r = this.db.prepare('SELECT * FROM library_docs WHERE sha256 = ?').get(sha256) as Record<string, unknown> | undefined
+    return r ? rowToDoc(r) : null
+  }
+  insertLibraryDoc(d: LibraryDoc): void {
+    this.db.prepare(`INSERT INTO library_docs(id, title, kind, mime, original_name, size, sha256, pages, category, tags, links, favorite, last_opened, progress_page, created_at, updated_at)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(d.id, d.title, d.kind, d.mime, d.originalName, d.size, d.sha256, d.pages, d.category, JSON.stringify(d.tags), JSON.stringify(d.links),
+        d.favorite ? 1 : 0, d.lastOpened, d.progressPage, d.createdAt, d.updatedAt)
+  }
+  /** Metadaten ändern (Patch wird validiert); gibt das aktualisierte Dokument zurück. */
+  updateLibraryDoc(id: string, raw: unknown, now = Date.now()): LibraryDoc {
+    const cur = this.getLibraryDoc(id)
+    if (!cur) throw new Error('Dokument nicht gefunden')
+    const p = validateLibraryPatch(raw)
+    const n: LibraryDoc = { ...cur, ...p, updatedAt: now }
+    this.db.prepare(`UPDATE library_docs SET title = ?, category = ?, tags = ?, links = ?, favorite = ?, progress_page = ?, pages = ?, updated_at = ? WHERE id = ?`)
+      .run(n.title, n.category, JSON.stringify(n.tags), JSON.stringify(n.links), n.favorite ? 1 : 0, n.progressPage, n.pages, n.updatedAt, id)
+    return n
+  }
+  markLibraryOpened(id: string, now = Date.now()): void {
+    this.db.prepare('UPDATE library_docs SET last_opened = ? WHERE id = ?').run(now, id)
+  }
+  removeLibraryDoc(id: string): void { this.db.prepare('DELETE FROM library_docs WHERE id = ?').run(id) }
+
+  // ---------- Persönliche Notizen ----------
+  listNotes(): Note[] {
+    return (this.db.prepare('SELECT * FROM notes ORDER BY pinned DESC, updated_at DESC').all() as Record<string, unknown>[]).map(rowToNote)
+  }
+  getNote(id: string): Note | null {
+    const r = this.db.prepare('SELECT * FROM notes WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    return r ? rowToNote(r) : null
+  }
+  /** Notiz anlegen oder ändern (wird validiert); gibt die gespeicherte Notiz zurück. */
+  upsertNote(raw: unknown): Note {
+    const n = validateNote(raw)
+    this.db.prepare(`INSERT INTO notes(id, title, body, tags, links, pinned, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body, tags = excluded.tags, links = excluded.links,
+        pinned = excluded.pinned, updated_at = excluded.updated_at`)
+      .run(n.id, n.title, n.body, JSON.stringify(n.tags), JSON.stringify(n.links), n.pinned ? 1 : 0, n.createdAt, n.updatedAt)
+    return n
+  }
+  removeNote(id: string): void { this.db.prepare('DELETE FROM notes WHERE id = ?').run(id) }
+
   // ---------- Export / Import ----------
-  static TABLES = ['settings', 'activity', 'decks', 'cards', 'review_log'] as const
+  static TABLES = ['settings', 'activity', 'decks', 'cards', 'review_log', 'library_docs', 'notes'] as const
 
   exportAll(): ExportFile {
     const tables: Record<string, unknown[]> = {}
@@ -144,13 +219,16 @@ export class Store {
     return { format: 'medlearn-export', version: 1, exportedAt: new Date().toISOString(), tables }
   }
 
-  /** Ersetzt alle Daten durch den Inhalt der Exportdatei (transaktional, bei Fehlern unverändert). */
+  /**
+   * Ersetzt alle Daten durch den Inhalt der Exportdatei (transaktional, bei Fehlern unverändert).
+   * Tabellen, die in der Datei gar nicht vorkommen (z. B. ältere Exporte ohne Bibliothek/Notizen), bleiben unverändert.
+   */
   importAll(file: ExportFile): void {
     if (file?.format !== 'medlearn-export' || file.version !== 1 || typeof file.tables !== 'object') {
       throw new Error('Keine gültige MedLearn-Exportdatei.')
     }
     this.tx(() => {
-      for (const t of [...Store.TABLES].reverse()) this.db.exec(`DELETE FROM ${t}`)
+      for (const t of [...Store.TABLES].reverse()) if (Array.isArray(file.tables[t])) this.db.exec(`DELETE FROM ${t}`)
       for (const t of Store.TABLES) {
         const rows = file.tables[t]
         if (!Array.isArray(rows)) continue
@@ -210,6 +288,81 @@ export class Store {
   private tx(fn: () => void): void {
     this.db.exec('BEGIN')
     try { fn(); this.db.exec('COMMIT') } catch (e) { this.db.exec('ROLLBACK'); throw e }
+  }
+}
+
+const MODULE_IDS: readonly ModuleId[] = ['dashboard', 'anatomie', 'physiologie', 'krankheitslehre', 'pflegewissenschaft',
+  'kommunikation', 'pharmakologie', 'notfall', 'massnahmen', 'faelle', 'karteikarten', 'pruefung', 'bibliothek', 'notizen', 'statistik', 'einstellungen']
+
+const fail = (what: string): never => { throw new Error(`Ungültige Daten: ${what}`) }
+const optStr = (v: unknown, max: number, what: string): string | null =>
+  v === undefined || v === null || v === '' ? null : typeof v === 'string' && v.length <= max ? v : fail(what)
+const reqStr = (v: unknown, max: number, what: string): string => (typeof v === 'string' && v.length <= max ? v : fail(what))
+const optInt = (v: unknown, what: string): number | null =>
+  v === undefined || v === null ? null : Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1e15 ? (v as number) : fail(what)
+
+export function validateTags(v: unknown): string[] {
+  if (!Array.isArray(v) || v.length > 30) return fail('Tags')
+  const out = v.map((t) => reqStr(t, 40, 'Tag').trim()).filter(Boolean)
+  return [...new Set(out)]
+}
+
+export function validateLinks(v: unknown): ContentLink[] {
+  if (!Array.isArray(v) || v.length > 20) return fail('Verknüpfungen')
+  return v.map((l) => {
+    if (!l || typeof l !== 'object') return fail('Verknüpfung')
+    const o = l as Record<string, unknown>
+    if (!MODULE_IDS.includes(o.module as ModuleId)) return fail('Modul')
+    const link: ContentLink = { module: o.module as ModuleId }
+    const topic = optStr(o.topic, 120, 'Thema'); if (topic) link.topic = topic
+    const sid = optStr(o.structureId, 40, 'Struktur'); if (sid) link.structureId = sid
+    const doc = optStr(o.docId, 64, 'Dokument'); if (doc) link.docId = doc
+    return link
+  })
+}
+
+export function validateLibraryPatch(raw: unknown): LibraryPatch {
+  if (!raw || typeof raw !== 'object') return fail('Änderung')
+  const o = raw as Record<string, unknown>
+  const p: LibraryPatch = {}
+  if ('title' in o) { const t = reqStr(o.title, 300, 'Titel').trim(); p.title = t || 'Dokument' }
+  if ('category' in o) p.category = reqStr(o.category, 80, 'Kategorie').trim()
+  if ('tags' in o) p.tags = validateTags(o.tags)
+  if ('links' in o) p.links = validateLinks(o.links)
+  if ('favorite' in o) p.favorite = typeof o.favorite === 'boolean' ? o.favorite : fail('Favorit')
+  if ('progressPage' in o) p.progressPage = optInt(o.progressPage, 'Seite')
+  if ('pages' in o) p.pages = optInt(o.pages, 'Seitenzahl')
+  return p
+}
+
+export function validateNote(raw: unknown): Note {
+  if (!raw || typeof raw !== 'object') return fail('Notiz')
+  const o = raw as Record<string, unknown>
+  const id = reqStr(o.id, 64, 'ID')
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) fail('ID')
+  return {
+    id, title: reqStr(o.title ?? '', 300, 'Titel'), body: reqStr(o.body ?? '', 200_000, 'Inhalt'),
+    tags: validateTags(o.tags ?? []), links: validateLinks(o.links ?? []), pinned: !!o.pinned,
+    createdAt: optInt(o.createdAt, 'Erstellt') ?? Date.now(), updatedAt: optInt(o.updatedAt, 'Geändert') ?? Date.now()
+  }
+}
+
+const parseJson = <T>(v: unknown, d: T): T => { try { return typeof v === 'string' ? (JSON.parse(v) as T) : d } catch { return d } }
+
+function rowToDoc(r: Record<string, unknown>): LibraryDoc {
+  return {
+    id: r.id as string, title: r.title as string, kind: r.kind as LibraryDoc['kind'], mime: r.mime as string, originalName: r.original_name as string,
+    size: r.size as number, sha256: r.sha256 as string, pages: (r.pages as number | null) ?? null, category: (r.category as string) ?? '',
+    tags: parseJson(r.tags, [] as string[]), links: parseJson(r.links, [] as ContentLink[]), favorite: !!r.favorite,
+    lastOpened: (r.last_opened as number | null) ?? null, progressPage: (r.progress_page as number | null) ?? null,
+    createdAt: r.created_at as number, updatedAt: r.updated_at as number
+  }
+}
+
+function rowToNote(r: Record<string, unknown>): Note {
+  return {
+    id: r.id as string, title: r.title as string, body: r.body as string, tags: parseJson(r.tags, [] as string[]),
+    links: parseJson(r.links, [] as ContentLink[]), pinned: !!r.pinned, createdAt: r.created_at as number, updatedAt: r.updated_at as number
   }
 }
 
