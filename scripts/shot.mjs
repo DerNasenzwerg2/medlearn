@@ -18,8 +18,10 @@ await win.setViewportSize({ width: 1600, height: 980 })
 await win.waitForTimeout(3200)
 await win.screenshot({ path: join(out, '00-start.png') })
 for (const [i, r] of routes.entries()) {
-  const [route, ...actions] = r.split('+')
-  await win.evaluate((id) => window.__nav?.(id), route)
+  const [target, ...actions] = r.split('+')
+  // Route optional mit Parametern: notfall?view=faelle&fall=stemi-inferior
+  const [route, query = ''] = target.split('?')
+  await win.evaluate(([id, p]) => window.__nav?.(id, p), [route, Object.fromEntries(new URLSearchParams(query))])
   await win.waitForTimeout(2500)
   for (const a of actions) {
     if (a.startsWith('click=')) { await win.getByText(a.slice(6), { exact: false }).first().click(); await win.waitForTimeout(1800) }
