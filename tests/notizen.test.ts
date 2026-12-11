@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Store } from '../src/main/db'
 import { parseMarkdown, parseInline, plainText, toggleTask, taskStats } from '../src/renderer/src/modules/notizen/markdown'
-import { Markdown } from '../src/renderer/src/modules/notizen/Markdown'
+import { Markdown } from '../src/renderer/src/modules/notizen/MarkdownView'
 import { noteToCard, filterNotes, sortNotes } from '../src/renderer/src/modules/notizen/logic'
 import type { Note } from '../src/shared/api'
 

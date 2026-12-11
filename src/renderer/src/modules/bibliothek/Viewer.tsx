@@ -5,7 +5,7 @@ import type { LibraryDoc } from '@shared/api'
 import { cx } from '../../design/ui'
 import { api } from '../../lib/api'
 import { useNav } from '../../lib/nav'
-import { Markdown } from '../notizen/Markdown'
+import { Markdown } from '../notizen/MarkdownView'
 import { PdfViewer } from './PdfViewer'
 import { KIND_LABEL, formatBytes, useLib } from './store'
 

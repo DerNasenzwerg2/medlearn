@@ -1,13 +1,13 @@
 {
   "name": "medlearn",
   "version": "0.2.0",
-  "description": "MedLearn – Anatomy & Nursing Academy",
+  "description": "MedLearn \u2013 Anatomy & Nursing Academy",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node scripts/check-case.mjs && tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "dist:win": "electron-vite build && electron-builder --win nsis portable",
     "dist:dir": "electron-vite build && electron-builder --dir",
